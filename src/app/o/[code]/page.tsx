@@ -45,6 +45,8 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
           <span className="text-[11px] font-bold uppercase tracking-[0.15em]">
             {dead
               ? STATUS_LABEL[order.status]
+              : order.paymentMode === "pay_later" && !order.collectedAt
+                ? `On your tab · ${formatINR(order.totalPaise, { decimals: true })}`
               : order.paymentMode === "on_delivery" && !order.collectedAt
                 ? `Pay ${formatINR(order.totalPaise, { decimals: true })} at the door`
                 : `Paid · ${formatINR(order.totalPaise, { decimals: true })}`}
@@ -95,7 +97,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
                   </div>
                   <div className="flex flex-col gap-0.5 pt-0.5">
                     <span className={`text-[15px] ${state === "next" ? "font-medium text-muted" : state === "now" ? "font-bold" : "font-semibold"}`}>
-                      {s.status === "paid" && order.paymentMode === "on_delivery" ? "Order placed" : s.label}
+                      {s.status === "paid" && (order.paymentMode === "on_delivery" || order.paymentMode === "pay_later") ? "Order placed" : s.label}
                     </span>
                     <span className="text-xs text-muted">{ev ? t(ev.at) : s.sub}</span>
                   </div>
@@ -113,7 +115,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <span>{formatINR(l.linePaise)}</span>
           </div>
         ))}
-        <div className="mt-2 flex justify-between border-t border-line pt-2 font-bold"><span>{order.paymentMode === "on_delivery" ? (order.collectedAt ? "Paid on delivery" : "Pay on delivery") : order.gstPaise > 0 ? "Paid incl. GST" : "Paid"}</span><span>{formatINR(order.totalPaise, { decimals: true })}</span></div>
+        <div className="mt-2 flex justify-between border-t border-line pt-2 font-bold"><span>{order.paymentMode === "pay_later" ? (order.collectedAt ? "Paid (tab cleared)" : "On your tab · pay later") : order.paymentMode === "on_delivery" ? (order.collectedAt ? "Paid on delivery" : "Pay on delivery") : order.gstPaise > 0 ? "Paid incl. GST" : "Paid"}</span><span>{formatINR(order.totalPaise, { decimals: true })}</span></div>
         {order.paymentMode === "on_delivery" && !order.collectedAt && (
           <p className="mt-2 rounded-xl bg-acid/40 px-3 py-2 text-[13px] font-semibold">
             Please keep {formatINR(order.totalPaise, { decimals: true })} ready — cash or UPI to the rider.

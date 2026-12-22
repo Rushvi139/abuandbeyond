@@ -18,7 +18,7 @@ export type PaymentState = {
 
 type Input = {
   status: string;
-  paymentMode: "online" | "on_delivery" | "credit";
+  paymentMode: "online" | "on_delivery" | "credit" | "pay_later";
   collectedAt: string | null;
   collectMethod?: string | null;
   refundedPaise?: number;
@@ -40,6 +40,9 @@ export function paymentState(o: Input): PaymentState {
   // On a partner's account: no money changes hands at the door. It is
   // settled on the partner's statement, which Partners tracks.
   if (o.paymentMode === "credit") return { kind: "paid", label: "On partner account" };
+  // On the guest's own tab: the rider collects nothing. Paid when they clear
+  // their dues (online or to us directly), which Customers tracks.
+  if (o.paymentMode === "pay_later") return o.collectedAt ? { kind: "paid", label: "Paid · tab cleared" } : { kind: "paid", label: "Pay later · on tab" };
   if (o.collectMethod === "complimentary") return { kind: "paid", label: "Complimentary" };
   if (o.collectedAt) return { kind: "paid", label: `Paid · ${o.collectMethod === "upi" ? "UPI" : "cash"}` };
   return { kind: "collect", label: `To collect ${rupees(o.totalPaise)}` };

@@ -3,9 +3,12 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import type { Category, MenuItem } from "@/lib/menu/types";
 import { createManualOrder } from "@/lib/orders/manual";
+import { rank } from "@/lib/search";
 import { formatINR, gstOn } from "@/lib/pricing";
 import { VegMark } from "@/components/store/veg-mark";
 import { PropertyField } from "@/components/store/property-field";
+import { CustomerLookup } from "@/components/admin/customer-lookup";
+import type { CustomerHit } from "@/lib/customers/staff-actions";
 
 /**
  * Billing counter for orders that don't come through the website: a phone
@@ -25,7 +28,7 @@ type Line = {
 };
 
 type Kind = "delivery" | "pickup";
-type Pay = "cash" | "upi" | "collect" | "complimentary";
+type Pay = "cash" | "upi" | "collect" | "complimentary" | "pay_later";
 type Stay = "hotel" | "villa" | "homestay" | "home";
 
 const unitPrice = (l: Pick<Line, "item" | "optionIds" | "addonIds">) => {
@@ -57,6 +60,7 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
   const [kitchenNote, setKitchenNote] = useState("");
   const [pay, setPay] = useState<Pay>("cash");
   const [compReason, setCompReason] = useState("");
+  const [guest, setGuest] = useState<CustomerHit | null>(null);
 
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -64,10 +68,13 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
   const searchRef = useRef<HTMLInputElement>(null);
 
   const all = useMemo(() => menu.flatMap((c) => c.items.map((i) => ({ ...i, category: c.name, catId: c.id }))), [menu]);
-  const shown = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return all.filter((i) => (cat === "all" || i.catId === cat) && words.every((w) => `${i.name} ${i.category}`.toLowerCase().includes(w)));
-  }, [all, cat, q]);
+  // Typo-tolerant and ranked (see lib/search): "butr chkn", "bc", "paner".
+  const shown = useMemo(
+    () => rank(all.filter((i) => cat === "all" || i.catId === cat), q, (i) => `${i.name} ${i.category}`),
+    [all, cat, q],
+  );
+  const suggestions = q.trim() ? shown.slice(0, 8) : [];
+  const [hi, setHi] = useState(0);
 
   const subtotal = lines.reduce((n, l) => n + unitPrice(l) * l.qty, 0);
   const gst = gstOn(subtotal);
@@ -113,6 +120,7 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
     setKitchenNote("");
     setPay("cash");
     setCompReason("");
+    setGuest(null);
     setErr(null);
     setQ("");
     searchRef.current?.focus();
@@ -147,7 +155,8 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
       setRoom("");
       setKitchenNote("");
       setPay("cash");
-    setCompReason("");
+      setCompReason("");
+      setGuest(null);
     });
   }
 
@@ -158,20 +167,65 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       {/* ---------------- Menu side ---------------- */}
       <section className="flex min-w-0 flex-col gap-3">
-        <input
-          ref={searchRef}
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && shown[0]) {
-              tap(shown[0]);
-              setQ("");
-            }
-          }}
-          placeholder="Search a dish — Enter adds the first match"
-          className={input}
-        />
+        <div className="relative">
+          <input
+            ref={searchRef}
+            autoFocus
+            value={q}
+            role="combobox"
+            aria-expanded={suggestions.length > 0}
+            aria-controls="pos-suggest"
+            aria-activedescendant={suggestions[hi] ? `pos-s-${suggestions[hi].id}` : undefined}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setHi(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setHi((h) => Math.min(h + 1, suggestions.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setHi((h) => Math.max(h - 1, 0));
+              } else if (e.key === "Escape") {
+                setQ("");
+              } else if (e.key === "Enter" && suggestions[hi]) {
+                e.preventDefault();
+                tap(suggestions[hi]);
+                setQ("");
+                setHi(0);
+              }
+            }}
+            placeholder="Type a dish: butter chi…, bc, paneer — ↑↓ to pick, Enter to add"
+            className={input}
+          />
+          {suggestions.length > 0 && (
+            <ul id="pos-suggest" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-auto rounded-xl border border-line bg-surface py-1 shadow-lg">
+              {suggestions.map((i, n) => (
+                <li
+                  key={i.id}
+                  id={`pos-s-${i.id}`}
+                  role="option"
+                  aria-selected={n === hi}
+                  onMouseEnter={() => setHi(n)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    tap(i);
+                    setQ("");
+                    setHi(0);
+                    searchRef.current?.focus();
+                  }}
+                  className={`flex cursor-pointer items-center gap-2 px-3 py-2 text-sm ${n === hi ? "bg-acid/30" : ""} ${i.available ? "" : "opacity-40"}`}
+                >
+                  <VegMark veg={i.isVeg} />
+                  <span className="flex-1 font-semibold">{i.name}</span>
+                  <span className="text-xs text-muted">{i.category}</span>
+                  <span className="w-16 text-right font-bold">{i.available ? formatINR(i.pricePaise) : "Sold out"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
           <button type="button" onClick={() => setCat("all")} className={`${chip(cat === "all")} flex-none`}>All</button>
           {menu.map((c) => (
@@ -273,16 +327,43 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
             <button type="button" onClick={() => setKind("delivery")} className={chip(kind === "delivery")}>Delivery</button>
             <button type="button" onClick={() => { setKind("pickup"); if (pay === "collect") setPay("cash"); }} className={chip(kind === "pickup")}>Pickup / walk-in</button>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" className={input} />
-            <input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
-              inputMode="numeric"
-              placeholder={kind === "delivery" ? "Mobile (needed)" : "Mobile (optional)"}
-              className={input}
-            />
-          </div>
+          <CustomerLookup
+            name={name}
+            phone={phone}
+            phoneHint={kind === "delivery" ? "Mobile (needed)" : "Mobile (optional)"}
+            inputClass={input}
+            guest={guest}
+            onName={(v) => { setName(v); if (guest && v !== guest.name) setGuest(null); }}
+            onPhone={(v) => { setPhone(v); if (guest && v !== guest.phone) setGuest(null); }}
+            onPick={(g) => {
+              setGuest(g);
+              setName(g.name);
+              setPhone(g.phone);
+              const p = g.places[0];
+              if (p) {
+                setKind("delivery");
+                if (p.stayType !== "other") setStay(p.stayType as Stay);
+                setPropertyName(p.propertyName);
+                setStayId(p.stayId ?? "");
+                setRoom(p.room ?? "");
+              }
+              if (!g.payLater && pay === "pay_later") setPay("cash");
+            }}
+          />
+          {guest && guest.places.length > 1 && kind === "delivery" && (
+            <div className="flex gap-1 overflow-x-auto">
+              {guest.places.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => { if (p.stayType !== "other") setStay(p.stayType as Stay); setPropertyName(p.propertyName); setStayId(p.stayId ?? ""); setRoom(p.room ?? ""); }}
+                  className={`h-8 flex-none rounded-lg px-2.5 text-[12px] font-semibold ${propertyName === p.propertyName && room === (p.room ?? "") ? "bg-ink text-reversed" : "border border-line bg-paper"}`}
+                >
+                  {p.propertyName}{p.room ? ` · ${p.room}` : ""}
+                </button>
+              ))}
+            </div>
+          )}
           {kind === "delivery" && (
             <>
               <div className="grid grid-cols-4 gap-1">
@@ -312,12 +393,19 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
             <button type="button" onClick={() => setPay("upi")} className={chip(pay === "upi")}>UPI paid</button>
             {kind === "delivery" && <button type="button" onClick={() => setPay("collect")} className={chip(pay === "collect")}>Collect at door</button>}
             <button type="button" onClick={() => setPay("complimentary")} className={chip(pay === "complimentary")}>Complimentary</button>
+            {guest?.payLater && (
+              <button type="button" onClick={() => setPay("pay_later")} className={`${chip(pay === "pay_later")} col-span-2`}>
+                Pay later · {formatINR(guest.duesPaise)} of {formatINR(guest.limitPaise)} used
+              </button>
+            )}
           </div>
           {pay === "complimentary" && (
             <input value={compReason} onChange={(e) => setCompReason(e.target.value)} placeholder="Who is it for, and why? (needed)" className={`${input} mt-1.5`} />
           )}
           <p className="mt-1.5 text-[12px] text-muted">
-            {pay === "collect"
+            {pay === "pay_later"
+              ? "On the guest's tab. It's refused if this order takes them over their limit."
+              : pay === "collect"
               ? "The rider collects it; it shows as To collect until they mark it."
               : pay === "complimentary"
                 ? "Free for the guest. The food still comes off stock; Day Close shows what was given away."

@@ -5,6 +5,12 @@ import { currentCustomer, pastOrders } from "@/lib/customers/session";
 import { formatINR } from "@/lib/pricing";
 import { StoreNav } from "@/components/store/store-nav";
 import { RibbonSlot } from "@/components/store/ribbon-slot";
+import { MyPlaces } from "@/components/store/my-places";
+import { PayDuesButton } from "@/components/store/dues";
+import { accountOf } from "@/lib/customers/account";
+import { describeOffer } from "@/lib/customers/offer";
+import { settleDues } from "@/lib/payments/dues-flow";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "My account · Abu & Beyond" };
@@ -14,9 +20,22 @@ const STATUS: Record<string, string> = {
   out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled", refunded: "Refunded",
 };
 
-export default async function AccountPage() {
+const DUES_NOTE: Record<string, string> = {
+  paid: "Thank you — your dues are paid and pay later is open again.",
+  pending: "PayU is still confirming your payment. This page updates once it does.",
+  failed: "That payment didn't go through. Nothing was taken; try again below.",
+};
+
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ dues?: string }> }) {
+  const { dues } = await searchParams;
   const me = await currentCustomer();
-  const orders = me ? await pastOrders(me.id) : [];
+  if (me) {
+    // A dues payment the return and webhook both missed: ask PayU again now.
+    const stuck = await db()<{ txnid: string }[]>`select txnid from dues_payments where customer_id = ${me.id} and status = 'pending'
+      and created_at between now() - interval '2 days' and now() - interval '1 minute' order by created_at desc limit 3`;
+    for (const s of stuck) await settleDues(s.txnid).catch(() => null);
+  }
+  const [orders, acc] = me ? await Promise.all([pastOrders(me.id), accountOf(me.id)]) : [[], null];
 
   return (
     <div className="mx-auto min-h-dvh max-w-md bg-paper pb-28">
@@ -46,7 +65,29 @@ export default async function AccountPage() {
               <span><b className="font-display text-[18px]">{me.orders}</b> order{me.orders === 1 ? "" : "s"}</span>
               <span><b className="font-display text-[18px]">{formatINR(me.spentPaise)}</b> with us</span>
             </div>
+            {acc?.offer && <p className="mt-3 rounded-xl bg-acid/40 px-3 py-2 text-sm font-semibold">Your offer: {describeOffer(acc.offer)}</p>}
             <SignOut />
+          </section>
+
+          {dues && DUES_NOTE[dues] && <p role="status" className="mx-5 mt-3 rounded-xl bg-hill/10 px-4 py-3 text-sm font-semibold">{DUES_NOTE[dues]}</p>}
+
+          {acc?.payLater && (
+            <section className="mx-5 mt-4 rounded-2xl bg-surface p-4">
+              <h2 className="font-display text-[20px] uppercase tracking-wide">Pay later</h2>
+              <p className="mt-1 text-[15px]">
+                <b>{formatINR(acc.duesPaise, { decimals: true })}</b> due · limit {formatINR(acc.limitPaise)}
+              </p>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+                <div className={`h-full ${acc.duesPaise >= acc.limitPaise ? "bg-error" : "bg-hill"}`} style={{ width: `${Math.min(100, (acc.duesPaise / Math.max(1, acc.limitPaise)) * 100)}%` }} />
+              </div>
+              {acc.duesPaise >= acc.limitPaise && <p className="mt-2 text-sm font-semibold text-error">Your tab is full. Clear it to order on pay later again.</p>}
+              {acc.duesPaise > 0 && <PayDuesButton duesPaise={acc.duesPaise} className="mt-3 w-full" />}
+            </section>
+          )}
+
+          <section className="px-5">
+            <h2 className="mb-2 mt-6 font-display text-[20px] uppercase tracking-wide">Saved places</h2>
+            <MyPlaces places={(acc?.places ?? []).map((p) => ({ id: p.id, label: p.label, propertyName: p.propertyName, room: p.room, lat: p.lat, lng: p.lng }))} />
           </section>
 
           <section className="px-5">

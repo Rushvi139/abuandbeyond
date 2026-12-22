@@ -39,7 +39,7 @@ const Manual = z
     propertyName: z.string().trim().max(120).optional().default(""),
     stayId: z.string().uuid().optional().or(z.literal("")),
     roomOrLandmark: z.string().trim().max(120).optional().default(""),
-    payment: z.enum(["cash", "upi", "collect", "complimentary"]),
+    payment: z.enum(["cash", "upi", "collect", "complimentary", "pay_later"]),
     /** Why it's free. Required for a complimentary order. */
     compReason: z.string().trim().max(200).optional().default(""),
     kitchenNote: z.string().trim().max(200).optional().default(""),
@@ -78,7 +78,9 @@ export async function createManualOrder(raw: ManualOrderInput): Promise<{ error?
         notes: !d.phone && d.name ? `Walk-in: ${d.name}` : "",
         couponCode: "",
         scheduledFor: "",
-        payOnDelivery: true, // no gateway: money is taken by hand
+        payOnDelivery: d.payment !== "pay_later", // no gateway: money is taken by hand
+        // On the guest's tab: createOrder checks pay later is on for them and the limit.
+        payLater: d.payment === "pay_later",
         lines: d.lines.map((l) => ({ ...l, note: l.note ?? "" })),
       } as Parameters<typeof createOrder>[0],
       { source: "manual", createdBy: staff.id, noDeliveryFee: d.kind === "pickup" },

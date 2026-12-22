@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { PinMap } from "./pin-map";
 
 export type Pin = { lat: number; lng: number; accuracy: number } | null;
 
@@ -64,6 +65,7 @@ export function LocationPin({ value, onChange }: { value: Pin; onChange: (p: Pin
   if (value) {
     const rough = value.accuracy > PRECISE_M;
     return (
+      <div className="flex flex-col gap-2">
       <div className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-[15px] ${rough ? "bg-acid/25" : "bg-hill/10"}`}>
         <span className="flex-1">
           <b className="font-semibold">{rough ? "Rough location only" : "Location shared"}</b>
@@ -83,6 +85,8 @@ export function LocationPin({ value, onChange }: { value: Pin; onChange: (p: Pin
             Remove
           </button>
         </span>
+      </div>
+      <PinMap lat={value.lat} lng={value.lng} />
       </div>
     );
   }

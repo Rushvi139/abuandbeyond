@@ -7,7 +7,7 @@ import { CheckoutSchema, createOrder } from "@/lib/orders/create";
 import { payuConfigured } from "@/lib/payments/payu";
 import { site, startPayuAttempt } from "@/lib/payments/payu-flow";
 import { codAllowed } from "@/lib/orders/cod";
-import { rememberCustomer } from "@/lib/customers/session";
+import { currentCustomerId, rememberCustomer } from "@/lib/customers/session";
 
 export const runtime = "nodejs";
 
@@ -41,12 +41,12 @@ export async function POST(req: Request) {
   }
   // Checked before the order exists, not after. Refusing a created order
   // would leave a row that says it will be paid at the door and never is.
-  if (parsed.data.payOnDelivery && !(await codAllowed())) {
+  if (parsed.data.payOnDelivery && !parsed.data.payLater && !(await codAllowed())) {
     return NextResponse.json({ ok: false, error: { code: "cod_off", message: "Pay on delivery isn't available right now." } }, { status: 503 });
   }
 
   try {
-    const order = await createOrder(parsed.data, {});
+    const order = await createOrder(parsed.data, { guestId: await currentCustomerId() });
     await rememberCustomer(order.customerId); // so this device finds its own order history later
 
     // Pay on delivery: no gateway at all. The order is confirmed and goes to
@@ -59,6 +59,15 @@ export async function POST(req: Request) {
       await transition(order.id, "paid", { note: `on account: ${order.onAccount}` });
       for (const p of ["/admin", "/kitchen", "/rider"]) revalidatePath(p);
       return NextResponse.json({ ok: true, data: { code: order.code, number: order.number, amountPaise: order.totalPaise, onAccount: order.onAccount } });
+    }
+
+    // On the guest's own tab: confirmed now, paid when they clear their dues.
+    // createOrder has already checked it is switched on for them and under
+    // their limit.
+    if (order.payLater) {
+      await transition(order.id, "paid", { note: "pay later (on their tab)" });
+      for (const p of ["/admin", "/kitchen", "/rider", "/account"]) revalidatePath(p);
+      return NextResponse.json({ ok: true, data: { code: order.code, number: order.number, amountPaise: order.totalPaise, payLater: true } });
     }
 
     if (parsed.data.payOnDelivery) {

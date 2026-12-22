@@ -1,29 +1,50 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CustomerEditor } from "@/components/admin/customer-editor";
+import { MergeButton, OfferForm, PayLaterForm } from "@/components/admin/customer-account";
+import { PinMap } from "@/components/store/pin-map";
+import { accountOf } from "@/lib/customers/account";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(["owner", "manager"], "/admin/customers");
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string }> }) {
+  const staff = await requireRole(["owner", "manager"], "/admin/customers");
   const { id } = await params;
+  const { m } = await searchParams;
   const sql = db();
   const [c] = await sql<{ id: string; phone: string; name: string | null; tags: string[]; notes: string | null; optIn: boolean; createdAt: string }[]>`
     select id, phone, name, tags, notes, whatsapp_opt_in as "optIn", created_at as "createdAt" from customers where id = ${id}`;
   if (!c) notFound();
   const [stats] = await sql<{ delivered: number; lifetime: number; first: string | null; last: string | null }[]>`
     select delivered_orders::int as delivered, lifetime_paise::bigint as lifetime, first_paid_at as first, last_paid_at as last from customer_stats where customer_id = ${id}`;
-  const orders = await sql<{ id: string; number: number; code: string; status: string; total: number; createdAt: string; where: string | null; items: string }[]>`
-    select o.id, o.order_number as number, o.order_code as code, o.status, o.total_paise as total, o.created_at as "createdAt",
+  const orders = await sql<{ id: string; number: number; code: string; status: string; total: number; createdAt: string; where: string | null; items: string; mode: string; collected: string | null }[]>`
+    select o.id, o.payment_mode as mode, o.collected_at as collected, o.order_number as number, o.order_code as code, o.status, o.total_paise as total, o.created_at as "createdAt",
       coalesce(o.property_name, '') || case when o.room_or_landmark is not null then ', ' || o.room_or_landmark else '' end as "where",
       (select string_agg(oi.quantity || '× ' || oi.name_snapshot, ', ') from order_items oi where oi.order_id = o.id) as items
     from orders o where o.customer_id = ${id} order by o.created_at desc limit 50`;
   const faves = await sql<{ name: string; n: number }[]>`
     select oi.name_snapshot as name, sum(oi.quantity)::int as n from order_items oi join orders o on o.id = oi.order_id
     where o.customer_id = ${id} and o.status = 'delivered' group by 1 order by 2 desc limit 5`;
+  const [c2] = await sql<{ kind: string | null; pct: number | null; itemId: string | null }[]>`
+    select offer_kind as kind, offer_percent as pct, offer_item_id as "itemId" from customers where id = ${id}`;
+  const acc = (await accountOf(id))!;
+  const items = await sql<{ id: string; name: string; category: string }[]>`
+    select m.id, m.name, c.name as category from menu_items m join categories c on c.id = m.category_id
+    where m.active order by c.sort_order, m.name`;
+  // Likely the same person: the same name on another number, or whatever the owner searched for.
+  const q = (m ?? "").trim();
+  const digits = q.replace(/\D/g, "");
+  const twins = await sql<{ id: string; name: string | null; phone: string; orders: number }[]>`
+    select c.id, c.name, c.phone, (select count(*)::int from orders o where o.customer_id = c.id) as orders
+    from customers c
+    where c.id <> ${id} and c.phone <> '0000000000' and (
+      (${q === ""} and lower(c.name) = lower(${c.name ?? ""}))
+      or (${q !== ""} and (c.name ilike ${"%" + q + "%"} or (${digits.length >= 4} and c.phone like ${"%" + digits + "%"})))
+    )
+    order by c.created_at limit 10`;
   const avg = stats.delivered ? Math.round(Number(stats.lifetime) / stats.delivered) : 0;
 
   return (
@@ -44,6 +65,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-1">
           <CustomerEditor id={c.id} name={c.name ?? ""} tags={c.tags} notes={c.notes ?? ""} optIn={c.optIn} />
+          <div className="mt-4 flex flex-col gap-4">
+            <OfferForm id={c.id} kind={c2.kind} percent={c2.pct} itemId={c2.itemId} items={items} />
+            <PayLaterForm id={c.id} on={acc.payLater} limitPaise={acc.limitPaise} duesPaise={acc.duesPaise} isOwner={staff.role === "owner"} canCollect />
+          </div>
           {faves.length > 0 && (
             <div className="mt-4 rounded-2xl bg-surface p-4">
               <h2 className="text-xs font-bold uppercase tracking-wide text-muted">Favourites</h2>
@@ -51,7 +76,40 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             </div>
           )}
         </div>
-        <div className="overflow-x-auto rounded-2xl bg-surface lg:col-span-2">
+        <div className="flex flex-col gap-4 lg:col-span-2">
+        <section className="rounded-2xl bg-surface p-4">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-muted">Saved places</h2>
+          {acc.places.length === 0 && <p className="mt-2 text-sm text-muted">None yet — each delivery saves its place.</p>}
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {acc.places.map((p) => (
+              <div key={p.id} className="rounded-xl border border-line p-3 text-sm">
+                <p className="font-semibold">{p.label ? `${p.label} · ` : ""}{p.propertyName}</p>
+                <p className="text-muted">{[p.room, p.stayType].filter(Boolean).join(" · ")}</p>
+                {p.lat != null && p.lng != null && <PinMap lat={p.lat} lng={p.lng} height={120} className="mt-2" />}
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="rounded-2xl bg-surface p-4">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-muted">Same person on another record?</h2>
+          <form className="mt-2 flex gap-2">
+            <input name="m" defaultValue={q} placeholder="Search name or phone" className="h-9 flex-1 rounded-lg border border-line bg-paper px-3 text-sm" />
+            <button className="h-9 rounded-lg bg-ink px-3 text-sm font-semibold text-reversed">Find</button>
+          </form>
+          {twins.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">{q ? "No match." : "No other record with this name."}</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line text-sm">
+              {twins.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span><b>{t.name ?? "Guest"}</b> <span className="text-muted">{t.phone} · {t.orders} order{t.orders === 1 ? "" : "s"}</span></span>
+                  <MergeButton keepId={c.id} dupId={t.id} label={`${t.name ?? "Guest"} (${t.phone})`} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <div className="overflow-x-auto rounded-2xl bg-surface">
           <table className="w-full min-w-[560px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="px-4 py-3">#</th><th className="px-4 py-3">When</th><th className="px-4 py-3">Items</th><th className="px-4 py-3">Where</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Total</th></tr></thead>
             <tbody>
@@ -61,13 +119,14 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   <td className="px-4 py-2.5 text-muted">{new Date(o.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</td>
                   <td className="px-4 py-2.5">{o.items}</td>
                   <td className="px-4 py-2.5 text-muted">{o.where}</td>
-                  <td className="px-4 py-2.5">{o.status.replace(/_/g, " ")}</td>
+                  <td className="px-4 py-2.5">{o.status.replace(/_/g, " ")}{o.mode === "pay_later" && <span className={`ml-1 rounded px-1 text-[10px] font-bold ${o.collected ? "bg-hill/15 text-hill" : "bg-error/10 text-error"}`}>{o.collected ? "tab paid" : "on tab"}</span>}</td>
                   <td className="px-4 py-2.5 text-right font-semibold">{formatINR(o.total)}</td>
                 </tr>
               ))}
               {orders.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">No orders yet.</td></tr>}
             </tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>

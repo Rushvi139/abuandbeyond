@@ -38,7 +38,10 @@ export default async function ExpenseRegisterPage({ searchParams }: { searchPara
         e.file_path as "filePath", u.full_name as "updatedBy",
         array_remove(array[e.file_path], null) || coalesce((select array_agg(sp.file_path order by sp.created_at) from spend_photos sp where sp.expense_id = e.id), '{}') as photos,
         e.ingredient_id as "ingredientId", i.name as "ingredientName", i.unit::text as "ingredientUnit",
-        e.quantity::float as quantity
+        e.quantity::float as quantity,
+        coalesce((select json_agg(json_build_object('id', s.id, 'name', s.item_name, 'qty', s.quantity::float, 'unit', s.unit,
+          'baseUnit', i2.unit::text, 'amount', s.amount_paise, 'stock', s.ingredient_id is not null) order by s.created_at)
+          from spend_lines s left join ingredients i2 on i2.id = s.ingredient_id where s.expense_id = e.id), '[]'::json) as lines
       from expenses e
       join expense_categories c on c.id = e.category_id
       left join vendors v on v.id = e.vendor_id

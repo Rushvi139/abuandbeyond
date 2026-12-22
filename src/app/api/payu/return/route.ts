@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { verifyResponseHash, type PayuResponse } from "@/lib/payments/payu";
 import { settleOrder, site } from "@/lib/payments/payu-flow";
+import { isDuesTxn, settleDues } from "@/lib/payments/dues-flow";
 
 export const runtime = "nodejs";
 
@@ -26,6 +27,16 @@ export async function POST(req: Request) {
         from payment_attempts a join orders o on o.id = a.order_id where a.txnid = ${txnid}`
     : [];
   const origin = site(req);
+  if (!a && (await isDuesTxn(txnid))) {
+    if (!verifyResponseHash(r)) console.warn(`[payu return] hash mismatch for ${txnid}`);
+    let result = "pending";
+    try {
+      result = await settleDues(txnid);
+    } catch (e) {
+      console.error("[payu return] dues settle failed", e);
+    }
+    return NextResponse.redirect(`${origin}/account?dues=${result}`, 303);
+  }
   if (!a) return NextResponse.redirect(`${origin}/`, 303);
 
   if (!verifyResponseHash(r)) console.warn(`[payu return] hash mismatch for ${txnid}`);

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Cell, DeleteCell } from "@/components/admin/editable-cell";
+import { SpendLines, type SpendLine } from "@/components/admin/spend-lines";
 import { deleteExpense, updateExpenseCell } from "@/lib/admin/register-actions";
 import { formatINR } from "@/lib/pricing";
 import { PhotoCell } from "@/components/admin/photo-cell";
@@ -28,6 +29,8 @@ export type ExpenseRow = {
   ingredientName: string | null;
   ingredientUnit: string | null;
   quantity: number | null;
+  /** Item lines (Kitchen, Disposables, or added later); the amount is their sum. */
+  lines: SpendLine[];
 };
 
 const COLS = "md:grid-cols-[6rem_minmax(9rem,1fr)_7.5rem_7.5rem_5rem_6rem_6.5rem_10rem]";
@@ -134,6 +137,8 @@ export function ExpenseRegister({
 
 function Row({ row: r, categories, canEdit, canDelete }: { row: ExpenseRow; categories: { id: string; name: string }[]; canEdit: boolean; canDelete: boolean }) {
   const [open, setOpen] = useState(false);
+  const [items, setItems] = useState(false);
+  const itemised = r.lines.length > 0;
   return (
     <div className="border-b border-line last:border-0">
       {/* Phone: one scannable line, tapped to open. Desktop shows the grid. */}
@@ -169,6 +174,9 @@ function Row({ row: r, categories, canEdit, canDelete }: { row: ExpenseRow; cate
 
                   <Field label="What for" className="col-span-2 md:col-span-1">
                     <Cell value={r.description} readOnly={!canEdit} save={(v) => updateExpenseCell(r.id, "description", v)} />
+                    <button type="button" onClick={() => setItems((x) => !x)} className="text-[11px] font-semibold text-muted underline underline-offset-2">
+                      {itemised ? `${r.lines.length} item${r.lines.length === 1 ? "" : "s"} ${items ? "▴" : "▾"}` : canEdit ? (items ? "hide items" : "+ itemise") : ""}
+                    </button>
                   </Field>
 
                   <Field label="Category">
@@ -211,9 +219,10 @@ function Row({ row: r, categories, canEdit, canDelete }: { row: ExpenseRow; cate
                       align="right"
                       value={(r.amount / 100).toFixed(2)}
                       display={formatINR(r.amount)}
-                      readOnly={!canEdit}
+                      readOnly={!canEdit || itemised}
                       save={(v) => updateExpenseCell(r.id, "amount_paise", v)}
                     />
+                    {itemised && <span className="block text-[10px] text-muted">sum of items</span>}
                   </Field>
 
                   <div className="flex items-center justify-end gap-2 md:justify-end">
@@ -221,6 +230,11 @@ function Row({ row: r, categories, canEdit, canDelete }: { row: ExpenseRow; cate
                     {canDelete && <DeleteCell what={r.description} onDelete={() => deleteExpense(r.id)} />}
                   </div>
 
+        {(items || (open && itemised)) && (
+          <div className="col-span-2 md:col-span-8">
+            <SpendLines expenseId={r.id} lines={r.lines} total={r.amount} canEdit={canEdit} />
+          </div>
+        )}
         <div className="col-span-2 md:col-span-8 md:-mt-0.5">
           <span className="text-[10px] uppercase tracking-wide text-muted md:mr-2">Remarks</span>
           <Cell

@@ -51,7 +51,7 @@ export type OrderView = {
   kitchenNote: string | null;
   altPhone: string | null;
   scheduledFor: string | null;
-  paymentMode: "online" | "on_delivery" | "credit";
+  paymentMode: "online" | "on_delivery" | "credit" | "pay_later";
   collectedAt: string | null;
   /** "cash" or "upi" once a pay-on-delivery / counter order has been collected. */
   collectMethod: string | null;

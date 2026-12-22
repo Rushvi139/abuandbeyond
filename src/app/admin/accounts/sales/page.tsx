@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Sales — Abu & Beyond" };
 
 const PAGE = 100;
-type Row = { id: string; number: number; paidAt: string; status: string; paymentMode: "online" | "on_delivery" | "credit"; collectedAt: string | null; collectMethod: string | null; refundedPaise: number; totalPaise: number; net: number; source: string; guest: string | null; customerId: string; items: string | null; where: string | null };
+type Row = { id: string; number: number; paidAt: string; status: string; paymentMode: "online" | "on_delivery" | "credit" | "pay_later"; collectedAt: string | null; collectMethod: string | null; refundedPaise: number; totalPaise: number; net: number; source: string; guest: string | null; customerId: string; items: string | null; where: string | null };
 const t = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const SOURCE: Record<string, string> = { web: "Website", manual: "Counter", whatsapp: "WhatsApp", reorder: "Reorder" };
 
@@ -24,7 +24,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const range = readRange(sp, "today");
   const page = Math.max(1, Number(sp.page) || 1);
-  const pay = ["online", "on_delivery"].includes(sp.pay ?? "") ? sp.pay! : "";
+  const pay = ["online", "on_delivery", "pay_later"].includes(sp.pay ?? "") ? sp.pay! : "";
   const sql = db();
   const where = sql`o.status not in ('pending_payment', 'payment_failed') and not o.is_demo
     and (coalesce(o.paid_at, o.created_at) at time zone 'Asia/Kolkata') >= ${range.from}::date
@@ -69,7 +69,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       </div>
       <DateRangeBar path="/admin/accounts/sales" range={range} keep={{ pay }} />
       <div className="flex flex-wrap gap-1 text-[13px]">
-        {[["", "All"], ["online", "Online"], ["on_delivery", "Pay on delivery / counter"]].map(([k, l]) => (
+        {[["", "All"], ["online", "Online"], ["on_delivery", "Pay on delivery / counter"], ["pay_later", "Pay later"]].map(([k, l]) => (
           <Link key={k} href={`/admin/accounts/sales?from=${range.from}&to=${range.to}${k ? `&pay=${k}` : ""}`} className={`h-8 rounded-lg px-2.5 font-semibold leading-8 ${pay === k ? "bg-ink text-reversed" : "bg-surface"}`}>{l}</Link>
         ))}
       </div>

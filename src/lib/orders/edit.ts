@@ -69,7 +69,7 @@ function whyNot(o: OrderRow): string | null {
   return null;
 }
 
-const moneyTaken = (o: OrderRow) => (o.mode === "online" && o.paid !== null) || (o.mode === "on_delivery" && o.collected !== null);
+const moneyTaken = (o: OrderRow) => (o.mode === "online" && o.paid !== null) || (o.mode === "on_delivery" && o.collected !== null) || (o.mode === "pay_later" && o.collected !== null);
 
 async function held(tx: ReturnType<typeof db>, orderId: string) {
   const [r] = await tx<{ n: number }[]>`
