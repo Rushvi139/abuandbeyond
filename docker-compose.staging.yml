@@ -1,0 +1,43 @@
+# Staging copy of the app for the multi-outlet work, on the same server as live.
+# Use from its own checkout (/opt/pb-staging) with, in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.staging.yml
+# Its own project name gives it its own containers, network and volumes, so it
+# cannot touch the live `abuandbeyond` database or uploads. Do not also list
+# docker-compose.traefik.yml: that one claims abuandbeyond.in.
+name: pb-staging
+
+services:
+  app:
+    container_name: pb-staging-app
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-root_default}
+      - traefik.http.services.pb-staging.loadbalancer.server.port=3000
+      # everything, behind a password and hidden from search engines
+      - traefik.http.routers.pb-staging.rule=Host(`${STAGING_HOST:-pb.flowconnect.sbs}`)
+      - traefik.http.routers.pb-staging.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.pb-staging.tls=true
+      - traefik.http.routers.pb-staging.tls.certresolver=${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      - traefik.http.routers.pb-staging.service=pb-staging
+      - traefik.http.routers.pb-staging.middlewares=pb-staging-auth,pb-staging-noindex
+      - traefik.http.middlewares.pb-staging-auth.basicauth.users=${STAGING_AUTH:?set STAGING_AUTH in .env}
+      - traefik.http.middlewares.pb-staging-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow
+      # PayU's test server calls these and cannot type a password
+      - traefik.http.routers.pb-staging-payu.rule=Host(`${STAGING_HOST:-pb.flowconnect.sbs}`) && PathPrefix(`/api/payu/`)
+      - traefik.http.routers.pb-staging-payu.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.pb-staging-payu.tls=true
+      - traefik.http.routers.pb-staging-payu.tls.certresolver=${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      - traefik.http.routers.pb-staging-payu.service=pb-staging
+      - traefik.http.routers.pb-staging-payu.middlewares=pb-staging-noindex
+  db:
+    container_name: pb-staging-db
+  backup:
+    container_name: pb-staging-backup
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-root_default}

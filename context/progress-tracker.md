@@ -2,6 +2,17 @@
 
 Update this file after every meaningful implementation change.
 
+## Multi-outlet (branch `multi-outlet`, started 22 Dec 2026)
+
+- Second outlet: Pushkar & Beyond, same owner, kitchen inside Pushkar town
+  limits (veg only there; confirm the rule with the municipality). One app,
+  one database, one admin with per-outlet user rights; cameras optional, last.
+- Done: staging setup for pb.flowconnect.sbs (`docs/staging.md`). Not yet
+  deployed.
+- Next: outlets in the database. No app code has changed yet.
+- Phase 4 note: the WhatsApp text in `components/admin/order-card.tsx` has
+  `abuandbeyond.in` written in.
+
 ## Current Phase
 
 - Phase 1 done (needs Razorpay keys on the server to take real test payments); Phase 2 kitchen/rider/CRM done; WhatsApp (units 12–13) next
