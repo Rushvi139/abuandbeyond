@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
-import { GA_ID_PATTERN } from "@/lib/analytics";
+import { TRACKING_ID_PATTERN } from "@/lib/analytics";
 import { z } from "zod";
 import { BOOKKEEPERS, MANAGERS, assertRole } from "@/lib/auth";
 import { titleCase } from "@/lib/text";
@@ -84,7 +84,7 @@ export async function setItemPrice(itemId: string, pricePaise: number) {
 export async function saveAnalyticsId(formData: FormData): Promise<{ error?: string }> {
   await assertRole(["owner"]);
   const id = String(formData.get("gaId") ?? "").trim().toUpperCase();
-  if (id && !GA_ID_PATTERN.test(id)) return { error: "That isn't a GA4 ID. It looks like G-AB12CD34EF (Admin → Data streams in Google Analytics)." };
+  if (id && !TRACKING_ID_PATTERN.test(id)) return { error: "That isn't a Google ID. It looks like G-AB12CD34EF (Analytics) or GTM-AB12CD3 (Tag Manager)." };
   await db()`insert into settings (key, value) values ('google_analytics', ${db().json({ id: id || null })})
     on conflict (key) do update set value = excluded.value`;
   revalidateTag("google-analytics");
