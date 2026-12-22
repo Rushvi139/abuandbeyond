@@ -570,7 +570,7 @@ using `public/brand/bear-eating.webp|webm`. Code animation, not AI video
 - **Expenses (0041):** item lines with qty, unit, rate and stock badge, editable; total = sum of lines; stock lines move stock through `stock_movements` adjustments.
 - **Google Analytics:** owner pastes the G- ID in Menu → Settings; loaded on guest pages only.
 - **Inventory reset:** `scripts/one-off/clear-inventory.sql` (preview, then `-v apply=1`).
-- **Dish photos:** Lemon/Peach Iced Tea, Blue Lagoon, Oreo Shake added (Canva, 200 px previews upscaled to 400 — upload sharper copies in Admin if wanted). Nutella Shake and Salted Fries not made: Canva AI credits ran out. Descriptions: `scripts/one-off/fill-descriptions-2026-12-22.sql` (fills empty ones only).
+- **Dish photos:** Lemon/Peach Iced Tea, Blue Lagoon, Oreo Shake added (Canva, 200 px previews upscaled to 400 — upload sharper copies in Admin if wanted). Nutella Shake and Salted Fries added the same way. Descriptions: `scripts/one-off/fill-descriptions-2026-12-22.sql` (fills empty ones only).
 
 
 ### 24 Nov 2026 (night) — live fixes
