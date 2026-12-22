@@ -12,7 +12,7 @@ export function ReviewLinks({ social, title = "Loved it? Tell the hills.", class
   return (
     <section className={`rounded-[20px] bg-night p-5 text-reversed ${className}`}>
       <h2 className="font-display text-[26px] uppercase leading-none">{title}</h2>
-      <p className="mt-1.5 text-[13px] text-kraft">A review takes 20 seconds and helps a small kitchen in Mount Abu more than anything.</p>
+      <p className="mt-1.5 text-[13px] text-kraft">A review takes 20 seconds and helps a small kitchen more than anything.</p>
       <div className="mt-4 flex flex-col gap-2">
         {social.googleReview && (
           <a href={social.googleReview} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center justify-between rounded-[14px] bg-acid px-4 text-[15px] font-bold text-ink">

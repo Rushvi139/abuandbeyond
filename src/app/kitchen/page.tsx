@@ -9,13 +9,15 @@ import { requireRole } from "@/lib/auth";
 import { getLiveOrders } from "@/lib/orders/queries";
 import { getKitchenOverrideUntil } from "@/lib/orders/override-actions";
 import { serviceState } from "@/lib/hours";
+import { currentOutlet, logo } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Kitchen — Abu & Beyond" };
+export const metadata = { title: "Kitchen" };
 
 const STATIONS: Record<string, string> = { pizza_oven: "Pizza & Oven", wok_momos: "Wok & Momos", grill_rolls: "Grill & Rolls", fryer: "Fryer", cold_drinks: "Cold & Drinks" };
 
 export default async function KitchenPage({ searchParams }: { searchParams: Promise<{ station?: string }> }) {
+  const outlet = await currentOutlet();
   const staff = await requireRole(["owner", "manager", "kitchen"], "/kitchen");
   const { station } = await searchParams;
   const [all, overrideUntil] = await Promise.all([
@@ -45,7 +47,7 @@ export default async function KitchenPage({ searchParams }: { searchParams: Prom
     <div className="min-h-dvh bg-night p-4 text-reversed">
       <StaffLive newCount={fresh} chime />
       <header className="mb-4 flex flex-wrap items-center gap-3">
-        <Image src="/brand/patch-mono-white.png" alt="Abu & Beyond" width={66} height={47} />
+        <Image src={logo(outlet, "patch-mono-white.png")} alt={outlet.name} width={66} height={47} />
         <h1 className="font-display text-[28px] uppercase">Kitchen</h1>
         <span className={`rounded-full px-3 py-1 text-sm font-bold ${fresh ? "bg-acid text-ink" : "bg-paper/15"}`}>{fresh} new</span>
         <Link href="/kitchen/new-order" className="h-9 flex-none rounded-full bg-clay px-3 text-sm font-bold leading-9 text-ink">+ New order</Link>

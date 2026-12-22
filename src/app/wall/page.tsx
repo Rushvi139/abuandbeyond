@@ -1,12 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { socialLinks } from "@/lib/social";
+import { currentOutlet, logo } from "@/lib/outlet";
 
-export const metadata = { title: "The wall — Abu & Beyond" };
+export const metadata = { title: "The wall" };
 export const dynamic = "force-dynamic";
 
 // Phase 2b fills this with reviews and approved photos. Until then: the socials.
 export default async function WallPage() {
+  const outlet = await currentOutlet();
   const s = await socialLinks();
   const links = [
     s.instagram && { href: s.instagram, label: "Instagram", sub: s.instagramHandle, tone: "bg-clay text-ink" },
@@ -18,7 +20,7 @@ export default async function WallPage() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-night px-5 pb-10 pt-5 text-reversed">
       <div className="flex items-center justify-between">
         <Link href="/" className="flex h-11 items-center gap-1.5 text-[13px] font-semibold">← Menu</Link>
-        <Image src="/brand/ampersand-seal-acid.png" alt="Abu & Beyond" width={44} height={44} />
+        <Image src={logo(outlet, "ampersand-seal-acid.png")} alt={outlet.name} width={44} height={44} />
       </div>
       <h1 className="mt-2 font-display text-[52px] uppercase leading-[0.95]">
         The wall

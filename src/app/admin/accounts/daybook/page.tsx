@@ -3,7 +3,7 @@ import { BOOKKEEPERS, requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Daily book — Abu & Beyond" };
+export const metadata = { title: "Daily book" };
 
 type Page = { id: string; day: string; file: string; note: string | null; by: string | null; at: string };
 

@@ -1,6 +1,6 @@
 import { LegalPage } from "@/components/store/legal-page";
 
-export const metadata = { title: "Privacy · Abu & Beyond" };
+export const metadata = { title: "Privacy" };
 
 export default function PrivacyPage() {
   return (

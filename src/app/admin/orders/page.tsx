@@ -5,7 +5,7 @@ import { LIVE } from "@/lib/orders/status";
 import { OrdersTable } from "@/components/admin/orders-table";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "All orders — Abu & Beyond" };
+export const metadata = { title: "All orders" };
 
 export default async function OrdersPage() {
   const staff = await requireRole(["owner", "manager"], "/admin");

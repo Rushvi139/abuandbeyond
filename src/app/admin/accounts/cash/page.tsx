@@ -7,7 +7,7 @@ import { nextDay, readRange } from "@/lib/date-range";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Cash book — Abu & Beyond" };
+export const metadata = { title: "Cash book" };
 
 type Entry = {
   orderId: string;

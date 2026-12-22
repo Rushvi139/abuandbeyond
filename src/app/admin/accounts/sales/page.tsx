@@ -7,7 +7,7 @@ import { PAYMENT_TONE, paymentState } from "@/lib/orders/payment-state";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sales — Abu & Beyond" };
+export const metadata = { title: "Sales" };
 
 const PAGE = 100;
 type Row = { id: string; number: number; paidAt: string; status: string; paymentMode: "online" | "on_delivery" | "credit" | "pay_later"; collectedAt: string | null; collectMethod: string | null; refundedPaise: number; totalPaise: number; net: number; source: string; guest: string | null; customerId: string; items: string | null; where: string | null };

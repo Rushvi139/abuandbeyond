@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { hoursLine } from "@/lib/hours";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Help · Abu & Beyond" };
+export const metadata = { title: "Help" };
 
 const FAQ = [
   { q: "How long will my food take?", a: "Most orders leave the kitchen in 25–35 minutes. Once it's on the way you'll see it on your order page, and your rider will call when they reach." },

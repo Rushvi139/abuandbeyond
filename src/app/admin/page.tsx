@@ -4,6 +4,7 @@ import { CodToggle } from "@/components/admin/cod-toggle";
 import { UpiSetting } from "@/components/admin/upi-setting";
 import { PaymentLink } from "@/components/admin/payment-link";
 import { StaffLive } from "@/components/admin/live";
+import { OutletsToday } from "@/components/admin/outlets-today";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { currentBusinessDay, dayClose } from "@/lib/admin/day-close";
@@ -47,6 +48,7 @@ export default async function AdminHome() {
   return (
     <div className="flex flex-col gap-5">
       <StaffLive newCount={fresh} chime />
+      {staff.role === "owner" && <OutletsToday />}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

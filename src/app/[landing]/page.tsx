@@ -10,6 +10,7 @@ import { OG_IMAGE, SITE_URL, jsonLd } from "@/lib/seo";
 import { LANDINGS, landingBySlug } from "@/lib/seo-pages";
 import { VegMark } from "@/components/store/veg-mark";
 import { StoreNav } from "@/components/store/store-nav";
+import { currentOutlet, logo } from "@/lib/outlet";
 
 /**
  * Keyword landing pages (/food-delivery-mount-abu, /pizza-delivery-mount-abu …).
@@ -36,6 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function LandingPage({ params }: Props) {
+  const outlet = await currentOutlet();
   const l = landingBySlug((await params).landing);
   if (!l) notFound();
 
@@ -64,7 +66,7 @@ export default async function LandingPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbs)} />
       <header className="px-5 pt-5">
         <Link href="/" aria-label="Abu & Beyond — menu">
-          <Image src="/brand/patch-primary-tilted.png" alt="Abu & Beyond" width={104} height={78} className="-ml-2" />
+          <Image src={logo(outlet, "patch-primary-tilted.png")} alt={outlet.name} width={104} height={78} className="-ml-2" />
         </Link>
         <h1 className="mt-4 font-display text-[36px] uppercase leading-none tracking-tight">{l.h1}</h1>
         {l.intro.map((p, i) => (

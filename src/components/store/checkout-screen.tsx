@@ -196,7 +196,7 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
             />
           </div>
           <span className="text-xs text-hill">
-            Please give a number with working network and WhatsApp — the signal drops in parts of Mount Abu, and our rider
+            Please give a number with working network and WhatsApp — the signal drops in parts of town, and our rider
             will try this one if yours doesn&apos;t ring.
           </span>
         </div>

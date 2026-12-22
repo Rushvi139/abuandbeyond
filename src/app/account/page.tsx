@@ -13,7 +13,7 @@ import { settleDues } from "@/lib/payments/dues-flow";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "My account · Abu & Beyond" };
+export const metadata = { title: "My account" };
 
 const STATUS: Record<string, string> = {
   paid: "Confirmed", accepted: "In the kitchen", preparing: "In the kitchen", ready: "Ready",

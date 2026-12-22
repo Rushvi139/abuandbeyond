@@ -4,10 +4,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { partnerByToken, partnerOrders, partnerStatements } from "@/lib/partners/data";
 import { formatINR } from "@/lib/pricing";
+import { currentOutlet, logo } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
 // A private page: kept out of search results and link previews.
-export const metadata = { title: "Your account — Abu & Beyond", robots: { index: false, follow: false } };
+export const metadata = { title: "Your account", robots: { index: false, follow: false } };
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const when = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -17,6 +18,7 @@ const when = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric"
  * ordered, which statements are out, what is owed. Read-only.
  */
 export default async function PartnerView({ params }: { params: Promise<{ token: string }> }) {
+  const outlet = await currentOutlet();
   const { token } = await params;
   const p = await partnerByToken(token);
   if (!p) notFound();
@@ -27,7 +29,7 @@ export default async function PartnerView({ params }: { params: Promise<{ token:
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
       <header className="flex items-center gap-3">
-        <Image src="/brand/patch-primary-tilted.png" alt="Abu & Beyond" width={84} height={63} />
+        <Image src={logo(outlet, "patch-primary-tilted.png")} alt={outlet.name} width={84} height={63} />
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Partner account</p>
           <h1 className="font-display text-[28px] uppercase leading-none">{p.name}</h1>

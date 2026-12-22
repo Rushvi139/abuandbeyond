@@ -4,7 +4,7 @@ import { StatementView } from "@/components/partners/statement-view";
 import { partnerByToken, statementWithOrders } from "@/lib/partners/data";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Statement — Abu & Beyond", robots: { index: false, follow: false } };
+export const metadata = { title: "Statement", robots: { index: false, follow: false } };
 
 export default async function PartnerStatement({ params }: { params: Promise<{ token: string; id: string }> }) {
   const { token, id } = await params;

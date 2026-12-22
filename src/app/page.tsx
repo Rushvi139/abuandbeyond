@@ -7,6 +7,7 @@ import { RememberSource } from "@/components/store/remember-source";
 import { jsonLd, restaurantJsonLd } from "@/lib/seo";
 import { socialLinks } from "@/lib/social";
 import { ReviewLinks } from "@/components/store/review-links";
+import { currentOutlet } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
 // Set here, not in the layout: a canonical in the layout would be inherited
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
+  const outlet = await currentOutlet();
+  const brand = { id: outlet.id, name: outlet.name, city: outlet.city, logoDir: outlet.logoDir, vegOnly: outlet.vegOnly };
   let categories = null;
   let banners: Awaited<ReturnType<typeof getBanners>> = [];
   try {
@@ -22,8 +25,8 @@ export default async function Home() {
     console.error("menu unavailable:", e);
   }
 
-  const schema = <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(restaurantJsonLd(categories))} />;
-  if (!categories || categories.length === 0) return <>{schema}<ComingSoon /></>;
+  const schema = outlet.id !== "abu" ? null : <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(restaurantJsonLd(categories))} />;
+  if (!categories || categories.length === 0) return <>{schema}<ComingSoon brand={brand} /></>;
   const { ribbons, cards } = splitBanners(banners);
   const social = await socialLinks();
 
@@ -31,17 +34,17 @@ export default async function Home() {
     <>
       {schema}
       <RememberSource />
-      <Welcome />
+      <Welcome brand={brand} />
       <TopRibbon ribbons={ribbons} />
-      <MenuScreen categories={categories} closingLabel={null} banners={cards} footer={<ReviewLinks social={social} />} />
+      <MenuScreen categories={categories} closingLabel={null} banners={cards} brand={brand} footer={<ReviewLinks social={social} />} />
     </>
   );
 }
 
-function ComingSoon() {
+function ComingSoon({ brand }: { brand: { name: string; logoDir: string } }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-8 px-6 text-center">
-      <Image src="/brand/patch-primary-tilted.png" alt="Abu & Beyond" width={260} height={196} priority />
+      <Image src={`${brand.logoDir}/patch-primary-tilted.png`} alt={brand.name} width={260} height={196} priority />
       <h1 className="font-display text-5xl uppercase leading-none tracking-tight">
         Beyond
         <br />

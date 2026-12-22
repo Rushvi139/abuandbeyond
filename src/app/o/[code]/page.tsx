@@ -10,10 +10,12 @@ import { formatINR } from "@/lib/pricing";
 import { getOrderByCode } from "@/lib/orders/queries";
 import { CUSTOMER_STEPS, STATUS_LABEL, stepIndex } from "@/lib/orders/status";
 import { ResumePayment } from "@/components/store/resume-payment";
+import { currentOutlet } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrderPage({ params }: { params: Promise<{ code: string }> }) {
+  const outlet = await currentOutlet();
   const { code } = await params;
   const order = await getOrderByCode(code);
   if (!order) notFound();
@@ -76,7 +78,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       {!dead && (
         <section className="mx-5 mt-5 rounded-[18px] bg-surface p-4">
           <div className="flex items-center gap-3">
-            <HappyBear size={120} className="-my-2 -ml-1 flex-none" />
+            {outlet.id === "abu" && <HappyBear size={120} className="-my-2 -ml-1 flex-none" />}
             <div className="flex flex-col">
               <span className="text-base font-bold">{done ? "Enjoy!" : "Arriving in about"}</span>
               <span className="font-display text-[26px]">{done ? "" : eta ? `${eta} MIN` : "30–40 MIN"}</span>

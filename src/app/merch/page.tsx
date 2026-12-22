@@ -3,7 +3,7 @@ import { StoreNav } from "@/components/store/store-nav";
 import { RibbonSlot } from "@/components/store/ribbon-slot";
 import { NotifyMe } from "@/components/store/notify-me";
 
-export const metadata = { title: "Shop · Abu & Beyond" };
+export const metadata = { title: "Shop" };
 
 const GOODS = [
   { name: "Keychains", note: "The leopard and the patch, in enamel.", art: "/brand/stickers/leo-sit.png", tone: "bg-clay" },

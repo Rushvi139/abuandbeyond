@@ -6,7 +6,7 @@ import { formatINR } from "@/lib/pricing";
 import { vendorLedger } from "@/lib/admin/accounts-queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Vendors — Abu & Beyond" };
+export const metadata = { title: "Vendors" };
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 

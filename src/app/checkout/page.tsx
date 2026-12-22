@@ -11,7 +11,7 @@ import { currentCustomerId } from "@/lib/customers/session";
 import { accountOf } from "@/lib/customers/account";
 import type { CheckoutAccount } from "@/lib/customers/offer";
 
-export const metadata = { title: "Your order — Abu & Beyond" };
+export const metadata = { title: "Your order" };
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ src?: string }> }) {

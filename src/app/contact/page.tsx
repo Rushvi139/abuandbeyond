@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LEGAL, operatedByLine, registrations } from "@/lib/legal";
 
 export const metadata = {
-  title: "Contact us · Abu & Beyond",
+  title: "Contact us",
   description: "How to reach Abu & Beyond, and who operates it.",
 };
 

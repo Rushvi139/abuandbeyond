@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getMenu } from "@/lib/menu/queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "New order — Abu & Beyond" };
+export const metadata = { title: "New order" };
 
 /**
  * Take an order by hand, from the back office. Kitchen staff use the same

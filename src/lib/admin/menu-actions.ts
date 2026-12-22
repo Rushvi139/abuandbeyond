@@ -6,6 +6,7 @@ import { MANAGERS, assertRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UploadError, saveUpload } from "@/lib/files";
 import { titleCase } from "@/lib/text";
+import { currentOutlet } from "@/lib/outlet";
 
 const slugify = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
@@ -53,6 +54,7 @@ async function saveMenuItemOrThrow(formData: FormData) {
   const d = ItemSchema.parse(Object.fromEntries(formData));
   const addonIds = z.array(z.string().uuid()).max(40).parse(formData.getAll("addonIds"));
   d.category = titleCase(d.category);
+  if (d.isVeg !== "veg" && (await currentOutlet()).vegOnly) throw new Error("This kitchen is veg only. Mark the dish veg, or add it at Abu & Beyond.");
   const photo = formData.get("photo");
   const sql = db();
   const imagePath = photo instanceof File && photo.size > 0 ? "/files/" + (await saveUpload(photo, "menu")) : null;
@@ -198,6 +200,7 @@ export async function saveAddon(formData: FormData): Promise<{ error?: string }>
   const parsed = AddonSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Give it a name (2+ letters) and a price from ₹0 to ₹1,000." };
   const d = parsed.data;
+  if (d.isVeg !== "veg" && (await currentOutlet()).vegOnly) return { error: "This kitchen is veg only, so add-ons must be veg." };
   const paise = Math.round(d.priceInr * 100);
   const sql = db();
   const [clash] = await sql<{ id: string; active: boolean }[]>`

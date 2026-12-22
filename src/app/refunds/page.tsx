@@ -1,6 +1,6 @@
 import { LegalPage } from "@/components/store/legal-page";
 
-export const metadata = { title: "Refunds & cancellations · Abu & Beyond" };
+export const metadata = { title: "Refunds & cancellations" };
 
 export default function RefundsPage() {
   return (

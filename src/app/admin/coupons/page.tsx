@@ -5,7 +5,7 @@ import { redemptionCounts } from "@/lib/orders/coupons";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Coupons — Abu & Beyond" };
+export const metadata = { title: "Coupons" };
 
 const d = (s: string | null) => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : null);
 

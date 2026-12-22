@@ -1,7 +1,7 @@
 import { LegalPage } from "@/components/store/legal-page";
 import { LEGAL, operatedByLine } from "@/lib/legal";
 
-export const metadata = { title: "Terms · Abu & Beyond" };
+export const metadata = { title: "Terms" };
 
 export default function TermsPage() {
   return (

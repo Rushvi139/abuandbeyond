@@ -5,11 +5,13 @@ import { StaffLive } from "@/components/admin/live";
 import { requireRole } from "@/lib/auth";
 import { getLiveOrders, getUncollectedDelivered } from "@/lib/orders/queries";
 import { RunMap } from "@/components/admin/run-map";
+import { currentOutlet, logo } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Deliveries — Abu & Beyond" };
+export const metadata = { title: "Deliveries" };
 
 export default async function RiderPage() {
+  const outlet = await currentOutlet();
   const staff = await requireRole(["owner", "manager", "rider"], "/rider");
   const [all, unpaid] = await Promise.all([
     getLiveOrders(["preparing", "ready", "out_for_delivery"]),
@@ -23,7 +25,7 @@ export default async function RiderPage() {
     <div className="mx-auto min-h-dvh max-w-md bg-paper p-4">
       <StaffLive newCount={ready.length} chime />
       <header className="mb-4 flex items-center gap-3">
-        <Image src="/brand/patch-primary.png" alt="Abu & Beyond" width={66} height={47} />
+        <Image src={logo(outlet, "patch-primary.png")} alt={outlet.name} width={66} height={47} />
         <h1 className="font-display text-[28px] uppercase">Deliveries</h1>
         <Link href="/rider/stays" className="ml-auto h-10 rounded-xl border-[1.5px] border-ink px-3 text-sm font-semibold leading-10">Find</Link>
         <Link href="/rider/bills" className="h-10 rounded-xl border-[1.5px] border-ink px-3 text-sm font-semibold leading-10">Bills</Link>

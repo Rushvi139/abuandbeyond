@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Expense register — Abu & Beyond" };
+export const metadata = { title: "Expense register" };
 
 type Search = { from?: string; to?: string; category?: string; vendor?: string; mode?: string; q?: string };
 

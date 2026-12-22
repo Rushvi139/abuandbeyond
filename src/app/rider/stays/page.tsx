@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Find a stay — Abu & Beyond" };
+export const metadata = { title: "Find a stay" };
 
 export default async function RiderStaysPage() {
   await requireRole(["owner", "manager", "rider"], "/rider/stays");

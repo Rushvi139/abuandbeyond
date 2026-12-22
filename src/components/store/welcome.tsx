@@ -4,15 +4,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CARD_MS, LeopardIntro, WALK_MS } from "./leopard-intro";
+import { ABU_BRAND, brandLogo, type Brand } from "@/lib/brand";
 
 // Copy lives here so it can be tuned without touching the animation.
-const COPY = {
+const copyFor = (b: Brand) => ({
   eyebrow: "A note from the kitchen",
   headline: ["For friends.", "For family.", "For you."],
-  body: "We built Abu & Beyond with everything we have: our home, our taste buds, and a lot of late nights. Every dish is made with passion for the people we love. Tonight, that's you.",
-  sign: "With love, from the hills of Abu.",
+  body: `We built ${b.name} with everything we have: our home, our taste buds, and a lot of late nights. Every dish is made with passion for the people we love.${b.vegOnly ? " Every one of them pure veg." : ""} Tonight, that's you.`,
+  sign: b.id === "abu" ? "With love, from the hills of Abu." : `With love, from the ghats of ${b.city}.`,
   cta: "Let's eat",
-};
+});
 
 /**
  * Module-level, so it survives client-side navigation but not a reload. That is
@@ -21,7 +22,10 @@ const COPY = {
  */
 let playedThisLoad = false;
 
-export function Welcome() {
+export function Welcome({ brand = ABU_BRAND }: { brand?: Brand }) {
+  const COPY = copyFor(brand);
+  // The leopard is Abu's; other outlets get the card straight away until their own animal is drawn.
+  const intro = brand.id === "abu";
   const [phase, setPhase] = useState<"intro" | "card" | "leaving" | "hidden">(() => (playedThisLoad ? "hidden" : "intro"));
   const [reduced, setReduced] = useState(false);
   const [logoWidth, setLogoWidth] = useState(0);
@@ -32,7 +36,7 @@ export function Welcome() {
     playedThisLoad = true;
     const r = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setReduced(r);
-    const t = setTimeout(() => setPhase((p) => (p === "intro" ? "card" : p)), r ? 400 : CARD_MS);
+    const t = setTimeout(() => setPhase((p) => (p === "intro" ? "card" : p)), r || !intro ? 400 : CARD_MS);
     return () => clearTimeout(t);
   }, []);
 
@@ -67,15 +71,15 @@ export function Welcome() {
         >
           <Image
             ref={logoRef}
-            src="/brand/patch-primary.png"
-            alt="Abu &amp; Beyond"
+            src={brandLogo(brand, "patch-primary.png")}
+            alt={brand.name}
             width={300}
             height={214}
             priority
             onLoad={measure}
             className="block w-[min(300px,72vw)]"
           />
-          <LeopardIntro logoWidth={logoWidth} reducedMotion={reduced} />
+          {intro && <LeopardIntro logoWidth={logoWidth} reducedMotion={reduced} />}
         </div>
       </div>
 

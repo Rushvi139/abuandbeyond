@@ -7,7 +7,7 @@ import { PAID_FROM, PAID_FROM_LABEL, type PaidFrom } from "@/lib/admin/paid-from
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Bank & cash — Abu & Beyond" };
+export const metadata = { title: "Bank & cash" };
 
 type Out = { acct: PaidFrom | null; paise: number };
 type Untagged = { kind: "expense" | "payment"; id: string; day: string; what: string; who: string | null; paise: number; mode: string | null };

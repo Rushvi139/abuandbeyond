@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type NavItem = { href: string; label: string; icon: string };
+type NavItem = { href: string; label: string; icon: string; ownerOnly?: boolean };
 type NavGroup = { label: string; items: NavItem[]; ownerOnly?: boolean };
 
 const GROUPS: NavGroup[] = [
@@ -51,6 +51,7 @@ const GROUPS: NavGroup[] = [
     label: "Staff",
     items: [
       { href: "/rider", label: "Rider View", icon: "🏍" },
+      { href: "/admin/staff", label: "Staff & rights", icon: "🔑", ownerOnly: true },
     ],
   },
 ];
@@ -68,7 +69,7 @@ export function AdminNav({ role }: { role: string }) {
       {/* Mobile: flat scrollable row */}
       <div className="flex gap-1 md:hidden">
         {GROUPS.flatMap((g) =>
-          (g.ownerOnly && role !== "owner" ? [] : g.items).map((item) => (
+          (g.ownerOnly && role !== "owner" ? [] : g.items.filter((i) => !i.ownerOnly || role === "owner")).map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -93,7 +94,7 @@ export function AdminNav({ role }: { role: string }) {
               {group.label}
             </p>
             <div className="flex flex-col gap-0.5">
-              {group.items.map((item) => {
+              {group.items.filter((i) => !i.ownerOnly || role === "owner").map((item) => {
                 const on = isActive(item.href);
                 return (
                   <Link

@@ -4,7 +4,7 @@ import { BUSINESS_DAY_STARTS_AT_HOUR, currentBusinessDay, dayClose } from "@/lib
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Day close — Abu & Beyond" };
+export const metadata = { title: "Day close" };
 
 const CEILING = 33; // food + packaging as % of net sales (project goal)
 

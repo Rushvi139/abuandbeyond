@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { outletIds, runForOutlet } from "@/lib/outlet-core";
 import { whatsappConfigured } from "@/lib/whatsapp/client";
 import { dispatchQueued } from "@/lib/whatsapp/outbox";
 
@@ -23,9 +24,21 @@ function authorised(req: Request): boolean {
   return given.length === expected.length && given === expected;
 }
 
-export async function POST(req: Request) {
+async function sweepOne(req: Request) {
   if (!authorised(req)) return NextResponse.json({ ok: false }, { status: 403 });
   if (!whatsappConfigured()) return NextResponse.json({ ok: true, skipped: "whatsapp not configured" });
   const result = await dispatchQueued();
   return NextResponse.json({ ok: true, ...result });
+}
+
+/** Runs the sweep once per outlet: each outlet's orders and messages are in its own tables. */
+export async function POST(req: Request) {
+  const results: Record<string, unknown> = {};
+  let status = 200;
+  for (const outlet of outletIds()) {
+    const res = await runForOutlet(outlet, () => sweepOne(req));
+    status = Math.max(status, res.status);
+    results[outlet] = await res.json().catch(() => null);
+  }
+  return NextResponse.json({ ok: status < 400, outlets: results }, { status });
 }

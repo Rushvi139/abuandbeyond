@@ -13,6 +13,7 @@ import { StoreNav } from "./store-nav";
 import { BannerStrip, type Banner } from "./banner-strip";
 import { useForcedOpen, useServiceOpen } from "./service-gate";
 import { REFUSE_ORDERS_WHEN_CLOSED } from "@/lib/hours";
+import { ABU_BRAND, brandLogo, type Brand } from "@/lib/brand";
 
 // Sticker artwork from the brand sticker sheet, by category slug (or item slug), else a coloured cuisine tile.
 /**
@@ -160,7 +161,7 @@ const TILE: Record<MenuItem["cuisine"], string> = {
   abu: "bg-kraft text-ink",
 };
 
-export function MenuScreen({ categories, closingLabel, banners = [], footer }: { categories: Category[]; closingLabel: string | null; banners?: Banner[]; footer?: React.ReactNode }) {
+export function MenuScreen({ categories, closingLabel, banners = [], footer, brand = ABU_BRAND }: { categories: Category[]; closingLabel: string | null; banners?: Banner[]; footer?: React.ReactNode; brand?: Brand }) {
   const cart = useCart();
   const serviceOpen = useServiceOpen();
   const forcedOpen = useForcedOpen();
@@ -223,9 +224,9 @@ export function MenuScreen({ categories, closingLabel, banners = [], footer }: {
     <div className="mx-auto min-h-dvh max-w-md bg-paper pb-40">
       <header className="px-5 pt-4">
         <div className="flex items-center justify-between">
-          <Image src="/brand/patch-primary-tilted.png" alt="Abu & Beyond" width={104} height={78} priority className="-ml-2" />
+          <Image src={brandLogo(brand, "patch-primary-tilted.png")} alt={brand.name} width={104} height={78} priority className="-ml-2" />
           <div className="flex flex-col items-end gap-0.5 text-right">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-hill">Delivering in Mount Abu</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-hill">{brand.vegOnly ? `100% veg · ${brand.city}` : `Delivering in ${brand.city}`}</span>
             <ServiceBadge />
             {closingLabel && <span className="text-[13px] text-muted">{closingLabel}</span>}
           </div>

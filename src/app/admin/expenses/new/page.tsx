@@ -4,7 +4,7 @@ import { BOOKKEEPERS, requireRole } from "@/lib/auth";
 import { spendFormData } from "@/lib/admin/spend-queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add spend — Abu & Beyond" };
+export const metadata = { title: "Add spend" };
 
 /** The one form for money going out: market runs, supplier bills, salaries, gas, everything. */
 export default async function NewSpendPage({ searchParams }: { searchParams: Promise<{ pay?: string }> }) {

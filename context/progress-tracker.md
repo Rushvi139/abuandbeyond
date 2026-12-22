@@ -572,6 +572,15 @@ using `public/brand/bear-eating.webp|webm`. Code animation, not AI video
 
 ## Session Notes
 
+### 22 Dec 2026 — multi-outlet (branch `multi-outlet`, staging only)
+- **One app, many kitchens.** Each outlet's data lives in its own Postgres schema with identical tables: Abu in `public` (live data never moves), Pushkar in `pushkar`. `db()` picks the outlet per request (admin switcher cookie `ab_outlet` → domain via `OUTLET_HOSTS` → `DEFAULT_OUTLET` → abu) and queries with that schema first on the search_path, so no query names an outlet. Background sweeps loop outlets with `runForOutlet`. Code: `lib/outlet-core.ts`, `lib/db`, `lib/outlet.ts`.
+- **Migrations** run for public, then each outlet in `public.outlets` (schema made on first run). Outlet schemas see `staff_users`/`sessions` as views of public's: future migrations that change staff tables must name `public.staff_users`.
+- **Rights (0043):** `public.staff_outlets` role per outlet (+ cameras tick); owner = every outlet; at Abu no row = usual role; `none` = no access. Admin → Staff & rights (owner). Outlet switcher in the admin sidebar; owner dashboard shows both kitchens today.
+- **Brand per outlet:** name, city, logo folder (`/brand/pushkar/`, from the approved logo kit), favicons, OG card, page titles, welcome copy; leopard and bear stay Abu's until the camel is made. Veg-only outlets refuse non-veg dishes and add-ons.
+- **Pushkar setup:** `scripts/outlets/add-pushkar.sql`, then migrate, then `scripts/outlets/copy-menu-to-pushkar.sql` (veg dishes, choices, add-ons, recipes, settings). Staging: `sh scripts/staging-finish.sh`.
+- **Not done yet:** camel stickers/animation (Higgsfield after upgrade), cameras (phase 6), Pushkar PayU/FSSAI/phone, WhatsApp text still says Abu in places, go-live on prod (phase 7).
+
+
 ### 22 Dec 2026 — customer accounts, pay later, sections, search, expenses
 - **Customer accounts (0042):** names saved in Title Case; phones normalised to +91 and records with the same number merged (`merge_customer()`); "Possible duplicates" on Admin → Customers with a merge tool on each customer. Saved places (`customer_addresses`, seeded from past orders) with map pin; checkout pre-fills name, phone and last place for a returning guest (signed cookie) and offers "Your places" chips; small OpenStreetMap preview of every pin. My account shows offer, pay-later dues and saved places (label / remove).
 - **Standing offer per customer:** % off (1–50) or a free item on every order. Web: only from the guest's own device (cookie). Never stacks with a coupon — the larger wins (`promo_code = 'OFFER n%'`).

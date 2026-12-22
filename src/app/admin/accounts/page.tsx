@@ -7,7 +7,7 @@ import { formatINR } from "@/lib/pricing";
 import { spendByHead, uncollected, vendorLedger } from "@/lib/admin/accounts-queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Accounts — Abu & Beyond" };
+export const metadata = { title: "Accounts" };
 
 type Day = { day: string; orders: number; net: number; gst: number; expenses: number; bills: number; cash: number; upi: number };
 

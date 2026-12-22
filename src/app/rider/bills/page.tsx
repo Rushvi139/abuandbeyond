@@ -5,9 +5,10 @@ import { spendFormData } from "@/lib/admin/spend-queries";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/pricing";
+import { currentOutlet, logo } from "@/lib/outlet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add spend — Abu & Beyond" };
+export const metadata = { title: "Add spend" };
 
 /**
  * Market-run bookkeeping for whoever is out buying: file a vendor bill or a cash
@@ -15,6 +16,7 @@ export const metadata = { title: "Add spend — Abu & Beyond" };
  * the ledger itself stays on the owner's Accounts screen.
  */
 export default async function RiderBillsPage() {
+  const outlet = await currentOutlet();
   const staff = await requireRole(["owner", "manager", "rider"], "/rider/bills");
   const sql = db();
   const [form, mine] = await Promise.all([
@@ -33,7 +35,7 @@ export default async function RiderBillsPage() {
   return (
     <div className="mx-auto min-h-dvh max-w-md bg-paper p-4 pb-16">
       <header className="mb-4 flex items-center gap-3">
-        <Image src="/brand/patch-primary.png" alt="Abu & Beyond" width={66} height={47} />
+        <Image src={logo(outlet, "patch-primary.png")} alt={outlet.name} width={66} height={47} />
         <h1 className="font-display text-[26px] uppercase leading-none">Add spend</h1>
       </header>
       <Link href="/rider" className="mb-4 inline-flex h-10 items-center rounded-xl border-[1.5px] border-ink px-4 text-sm font-semibold">

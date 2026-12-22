@@ -6,7 +6,7 @@ import { listPartners } from "@/lib/partners/data";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Partners — Abu & Beyond" };
+export const metadata = { title: "Partners" };
 
 /**
  * Hotels and businesses with their own QR link. A partner on credit has every
