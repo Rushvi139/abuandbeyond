@@ -42,11 +42,24 @@ const ALIAS: Record<string, string> = {
   "thai-chilly-chicken-bowl": "thai-chilly-chicken",
   "thai-paneer-chilly-bowl": "thai-chilly-paneer",
   "manchurian-bowl": "veg-manchurian",
+  // Dishes added in /admin under their own slugs, matched to the nearest photo.
+  "smokehouse-bbq-chicken": "smokehouse-bbq-chicken-pizza",
+  "pesto-chicken-verde": "rosemary-chicken-verde",
+  "salted-fries": "fries",
+  "salt-and-pepper-fries": "fries",
+  "tandoori-fries": "peri-peri-fries",
+  "dhaba-style-dal-fry": "dal-fry-dabbawali",
+  "egg-biryani": "anda-biryani",
+  "mutton-dum-biryani": "mutton-biryani",
+  "chicken-dum-biryani": "chicken-biryani",
+  "paneer-makhani-roll": "paneer-lababdar-roll",
 };
 
 export function dishPhoto(slug: string, uploaded: string | null): string | null {
   if (uploaded) return uploaded;
   const have = bundled();
-  const key = have.has(slug) ? slug : ALIAS[slug];
+  // Admin adds a short random tail when a slug is taken ("veg-biryani-qpi"); try without it.
+  const bare = slug.replace(/-[a-z0-9]{3}$/, "");
+  const key = [slug, ALIAS[slug], bare, ALIAS[bare]].find((k) => k && have.has(k));
   return key && have.has(key) ? `/brand/photos/dishes/${key}.webp` : null;
 }
