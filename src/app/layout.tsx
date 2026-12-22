@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource/anton/400.css";
 import "@fontsource-variable/inter";
 import "./globals.css";
-import { GoogleAnalytics } from "@/components/analytics/google-analytics";
+import { GoogleAnalytics, GoogleTagManager } from "@/components/analytics/google-analytics";
 import { gaMeasurementId } from "@/lib/analytics";
 import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo";
 
@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en">
       <body className="antialiased">
         {children}
-        {ga && <GoogleAnalytics id={ga} />}
+        {ga && (ga.startsWith("GTM-") ? <GoogleTagManager id={ga} /> : <GoogleAnalytics id={ga} />)}
       </body>
     </html>
   );
