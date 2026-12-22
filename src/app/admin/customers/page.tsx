@@ -5,7 +5,7 @@ import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
-type Row = { id: string; phone: string; name: string | null; tags: string[]; delivered: number; lifetime: number; first: string | null; last: string | null };
+type Row = { id: string; phone: string; name: string | null; tags: string[]; offer: string | null; payLater: boolean; dues: number; delivered: number; lifetime: number; first: string | null; last: string | null };
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
   await requireRole(["owner", "manager"], "/admin/customers");
@@ -13,12 +13,22 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const like = q ? `%${q}%` : null;
   const sql = db();
   const rows = await sql<Row[]>`
-    select customer_id as id, phone, name, tags, delivered_orders::int as delivered, lifetime_paise::bigint as lifetime, first_paid_at as first, last_paid_at as last
-    from customer_stats
-    where ${like}::text is null or phone like ${like} or name ilike ${like}
-    order by ${sort === "spend" ? sql`lifetime_paise desc` : sort === "orders" ? sql`delivered_orders desc` : sql`last_paid_at desc nulls last`}
+    select customer_id as id, s.phone, s.name, s.tags,
+      case c.offer_kind when 'percent' then c.offer_percent || '% off' when 'free_item' then 'free item' end as offer,
+      c.pay_later as "payLater",
+      (select coalesce(sum(o.total_paise), 0)::bigint from orders o where o.customer_id = c.id and o.payment_mode = 'pay_later' and o.collected_at is null
+         and o.status not in ('pending_payment', 'payment_failed', 'cancelled')) as dues,
+      delivered_orders::int as delivered, lifetime_paise::bigint as lifetime, first_paid_at as first, last_paid_at as last
+    from customer_stats s join customers c on c.id = s.customer_id
+    where ${like}::text is null or s.phone like ${like} or s.name ilike ${like}
+    order by ${sort === "dues" ? sql`dues desc, last_paid_at desc nulls last` : sort === "spend" ? sql`lifetime_paise desc` : sort === "orders" ? sql`delivered_orders desc` : sql`last_paid_at desc nulls last`}
     limit 200`;
   const [tot] = await sql<{ n: number; repeat: number }[]>`select count(*)::int as n, count(*) filter (where delivered_orders > 1)::int as repeat from customer_stats`;
+  // Two records with the same name are usually one guest who used two numbers.
+  const dupes = await sql<{ name: string; n: number; firstId: string }[]>`
+    select min(name) as name, count(*)::int as n, (array_agg(id order by created_at))[1] as "firstId"
+    from customers where name is not null and phone <> '0000000000'
+    group by lower(name) having count(*) > 1 order by 2 desc limit 20`;
   const d = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "—");
 
   return (
@@ -34,10 +44,23 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <option value="recent">Most recent</option>
             <option value="spend">Top spend</option>
             <option value="orders">Most orders</option>
+            <option value="dues">Pay later dues</option>
           </select>
           <button className="h-10 rounded-xl bg-ink px-4 text-sm font-semibold text-reversed">Go</button>
         </form>
       </div>
+      {dupes.length > 0 && (
+        <div className="rounded-2xl bg-acid/25 px-4 py-3 text-sm">
+          <b>Possible duplicates:</b>{" "}
+          {dupes.map((x, i) => (
+            <span key={x.firstId}>
+              {i > 0 && ", "}
+              <Link href={`/admin/customers/${x.firstId}`} className="font-semibold underline underline-offset-2">{x.name} ×{x.n}</Link>
+            </span>
+          ))}
+          <span className="text-muted"> — open one and merge the others into it.</span>
+        </div>
+      )}
       <div className="overflow-x-auto rounded-2xl bg-surface">
         <table className="w-full min-w-[720px] text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-muted">
@@ -46,7 +69,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-line">
-                <td className="px-4 py-2.5"><Link href={`/admin/customers/${r.id}`} className="font-semibold underline-offset-2 hover:underline">{r.name ?? "Guest"}</Link></td>
+                <td className="px-4 py-2.5"><Link href={`/admin/customers/${r.id}`} className="font-semibold underline-offset-2 hover:underline">{r.name ?? "Guest"}</Link>
+                  {r.offer && <span className="ml-1.5 rounded-full bg-acid/50 px-2 py-0.5 text-[10px] font-bold">{r.offer}</span>}
+                  {r.payLater && <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${Number(r.dues) > 0 ? "bg-error/10 text-error" : "bg-hill/15 text-hill"}`}>pay later{Number(r.dues) > 0 ? ` · ${formatINR(Number(r.dues))} due` : ""}</span>}</td>
                 <td className="px-4 py-2.5 text-muted">{r.phone}</td>
                 <td className="px-4 py-2.5">{r.tags.map((t) => <span key={t} className="mr-1 rounded-full bg-paper px-2 py-0.5 text-xs font-semibold">{t}</span>)}</td>
                 <td className="px-4 py-2.5 text-right">{r.delivered}</td>

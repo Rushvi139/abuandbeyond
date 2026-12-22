@@ -561,6 +561,18 @@ using `public/brand/bear-eating.webp|webm`. Code animation, not AI video
 
 ## Session Notes
 
+### 22 Dec 2026 — customer accounts, pay later, sections, search, expenses
+- **Customer accounts (0042):** names saved in Title Case; phones normalised to +91 and records with the same number merged (`merge_customer()`); "Possible duplicates" on Admin → Customers with a merge tool on each customer. Saved places (`customer_addresses`, seeded from past orders) with map pin; checkout pre-fills name, phone and last place for a returning guest (signed cookie) and offers "Your places" chips; small OpenStreetMap preview of every pin. My account shows offer, pay-later dues and saved places (label / remove).
+- **Standing offer per customer:** % off (1–50) or a free item on every order. Web: only from the guest's own device (cookie). Never stacks with a coupon — the larger wins (`promo_code = 'OFFER n%'`).
+- **Pay later:** owner-only switch + limit (default ₹2,500) per customer. `payment_mode = 'pay_later'`, confirmed via `transition()` like on-account orders; blocked over the limit. Dues paid online through PayU (`dues_payments`, `DUE…` txnids; `settleDues` verifies with `verify_payment` before clearing orders oldest-first with `payments` rows) or recorded as cash/UPI by staff. Pop-up at checkout when the tab is full. New Order has a Pay later chip for these guests.
+- **New Order:** returning-guest suggestions by name or phone; dish search typo-tolerant with a ↑↓/Enter dropdown (`lib/search.ts`).
+- **Menu → Sections tab:** rename, add, remove (empty only), reorder.
+- **Expenses (0041):** item lines with qty, unit, rate and stock badge, editable; total = sum of lines; stock lines move stock through `stock_movements` adjustments.
+- **Google Analytics:** owner pastes the G- ID in Menu → Settings; loaded on guest pages only.
+- **Inventory reset:** `scripts/one-off/clear-inventory.sql` (preview, then `-v apply=1`).
+- **Dish photos:** Lemon/Peach Iced Tea, Blue Lagoon, Oreo Shake added (Canva, 200 px previews upscaled to 400 — upload sharper copies in Admin if wanted). Nutella Shake and Salted Fries not made: Canva AI credits ran out. Descriptions: `scripts/one-off/fill-descriptions-2026-12-22.sql` (fills empty ones only).
+
+
 ### 24 Nov 2026 (night) — live fixes
 - Migration 0035 failed on live: settings saved from Admin were double-encoded JSON strings (JSON.stringify into a jsonb param). 0035/0038 unquote them; writers use sql.json. Kitchen and /admin were down until migrations ran.
 - Banner Edit crashed (date column came as a Date, form called .slice): starts_on/ends_on now ::text.

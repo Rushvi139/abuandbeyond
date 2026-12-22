@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { verifyResponseHash, type PayuResponse } from "@/lib/payments/payu";
 import { orderIdForTxn, settleOrder } from "@/lib/payments/payu-flow";
+import { isDuesTxn, settleDues } from "@/lib/payments/dues-flow";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,14 @@ export async function POST(req: Request) {
 
   const txnid = r.txnid ?? "";
   const orderId = await orderIdForTxn(txnid);
+  if (!orderId && (await isDuesTxn(txnid))) {
+    try {
+      return NextResponse.json({ ok: true, result: await settleDues(txnid) });
+    } catch (e) {
+      console.error("[payu webhook] dues settle failed", e);
+      return NextResponse.json({ ok: false }, { status: 500 });
+    }
+  }
   if (!orderId) return NextResponse.json({ ok: true, ignored: "unknown txnid" });
 
   const sql = db();

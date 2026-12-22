@@ -66,6 +66,8 @@ export async function updateExpenseCell(id: string, field: string, raw: string):
     await sql`update expenses set vendor_id = ${vendorId}, updated_at = now(), updated_by = ${staff.id} where id = ${id}`;
   } else if (field === "amount_paise") {
     if (Number(v) <= 0) return { error: "An expense needs an amount." };
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from spend_lines where expense_id = ${id}`;
+    if (Number(n?.n ?? 0) > 0) return { error: "This total is the sum of its items. Change an item's amount below instead." };
     await sql`update expenses set amount_paise = ${paise(Number(v))}, updated_at = now(), updated_by = ${staff.id} where id = ${id}`;
   } else if (field === "spent_on") {
     await sql`update expenses set spent_on = ${v}, updated_at = now(), updated_by = ${staff.id} where id = ${id}`;
@@ -218,7 +220,20 @@ export async function updateIngredientCell(id: string, field: string, raw: strin
 export async function deleteExpense(id: string): Promise<CellResult> {
   await assertRole(["owner"]);
   if (!z.string().uuid().safeParse(id).success) return { error: "Unknown row." };
-  const [gone] = await db()<{ id: string }[]>`delete from expenses where id = ${id} returning id`;
+  const staff = await assertRole(["owner"]);
+  const sql = db();
+  let gone = false;
+  await sql.begin(async (t) => {
+    const tx = t as unknown as ReturnType<typeof db>;
+    // Stock bought on this expense goes back out with it (stock only moves by movement rows).
+    const lines = await tx<{ ingredientId: string; qty: number; name: string }[]>`
+      select ingredient_id as "ingredientId", quantity::float as qty, item_name as name from spend_lines where expense_id = ${id} and ingredient_id is not null`;
+    for (const l of lines)
+      await tx`insert into stock_movements (ingredient_id, kind, quantity, note, actor_id)
+        values (${l.ingredientId}, 'adjustment', ${-l.qty}, ${`Expense deleted: ${l.name}`.slice(0, 120)}, ${staff.id})`;
+    const [row] = await tx<{ id: string }[]>`delete from expenses where id = ${id} returning id`;
+    gone = Boolean(row);
+  });
   if (!gone) return { error: "That row is already gone." };
   revalidatePath("/admin/accounts/expenses");
   revalidatePath("/admin/accounts");

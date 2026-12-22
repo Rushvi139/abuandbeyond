@@ -104,6 +104,11 @@ export function OrderCard({ order, riders, role, compact = false, dark = false }
           Not paid · collect {formatINR(order.totalPaise)} at the door
         </p>
       )}
+      {order.paymentMode === "pay_later" && (
+        <p className="rounded-xl bg-paper px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-ink">
+          Pay later · on the guest&apos;s tab — nothing to collect
+        </p>
+      )}
       {order.scheduledFor && (
         <p className="rounded-xl bg-hill px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-reversed">
           Scheduled · deliver {scheduledLabel(order.scheduledFor)}

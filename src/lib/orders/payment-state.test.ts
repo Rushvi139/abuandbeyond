@@ -14,3 +14,10 @@ describe("paymentState", () => {
   it("cancelled cash order took nothing", () =>
     expect(paymentState({ ...o, status: "cancelled", paymentMode: "on_delivery" }).kind).toBe("void"));
 });
+
+describe("pay later", () => {
+  it("never asks the rider to collect", () => {
+    expect(paymentState({ status: "delivered", paymentMode: "pay_later", collectedAt: null, totalPaise: 50000 })).toEqual({ kind: "paid", label: "Pay later · on tab" });
+    expect(paymentState({ status: "delivered", paymentMode: "pay_later", collectedAt: "2026-12-22", totalPaise: 50000 }).label).toBe("Paid · tab cleared");
+  });
+});

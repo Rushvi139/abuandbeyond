@@ -223,6 +223,60 @@ export async function retireAddon(id: string) {
 }
 
 
+const SectionName = z.string().trim().min(2, "Give the section a name (2+ letters).").max(40, "Keep the name under 40 letters.");
+
+/** Renames a menu section. The guest menu, filters and New Order follow at once. */
+export async function renameCategory(id: string, name: string): Promise<{ error?: string }> {
+  await assertRole(MANAGERS);
+  const parsed = SectionName.safeParse(name);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const clean = titleCase(parsed.data);
+  const sql = db();
+  const [clash] = await sql<{ id: string }[]>`select id from categories where lower(name) = lower(${clean}) and id <> ${id}::uuid`;
+  if (clash) return { error: `There is already a section called "${clean}".` };
+  let slug = slugify(clean);
+  const [taken] = await sql<{ id: string }[]>`select id from categories where slug = ${slug} and id <> ${id}::uuid`;
+  if (taken) slug = `${slug}-${id.slice(0, 4)}`;
+  await sql`update categories set name = ${clean}, slug = ${slug} where id = ${id}::uuid`;
+  revalidatePath("/admin/menu");
+  revalidatePath("/admin/pos");
+  revalidatePath("/");
+  return {};
+}
+
+/** Adds an empty section at the bottom of the menu, ready for dishes. */
+export async function addCategory(name: string): Promise<{ error?: string }> {
+  await assertRole(MANAGERS);
+  const parsed = SectionName.safeParse(name);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const clean = titleCase(parsed.data);
+  const sql = db();
+  const [same] = await sql<{ id: string; active: boolean }[]>`select id, active from categories where lower(name) = lower(${clean})`;
+  if (same?.active) return { error: `There is already a section called "${clean}".` };
+  if (same) {
+    await sql`update categories set active = true, sort_order = (select coalesce(max(sort_order), 0) + 1 from categories) where id = ${same.id}`;
+  } else {
+    let slug = slugify(clean);
+    const [taken] = await sql<{ id: string }[]>`select id from categories where slug = ${slug}`;
+    if (taken) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    await sql`insert into categories (name, slug, sort_order) values (${clean}, ${slug}, (select coalesce(max(sort_order), 0) + 1 from categories))`;
+  }
+  revalidatePath("/admin/menu");
+  return {};
+}
+
+/** Removes a section with no dishes on the live menu. Dishes off the menu keep it. */
+export async function removeCategory(id: string): Promise<{ error?: string }> {
+  await assertRole(MANAGERS);
+  const sql = db();
+  const [n] = await sql<{ n: number }[]>`select count(*)::int as n from menu_items where category_id = ${id}::uuid and active`;
+  if (n.n > 0) return { error: `Move its ${n.n} dish${n.n === 1 ? "" : "es"} to another section first (Live menu → Edit).` };
+  await sql`update categories set active = false where id = ${id}::uuid`;
+  revalidatePath("/admin/menu");
+  revalidatePath("/");
+  return {};
+}
+
 /**
  * Moves a category one place up or down the guest menu.
  *

@@ -157,8 +157,10 @@ export async function addSpend(formData: FormData): Promise<{ error?: string; sa
       await tx`insert into spend_photos (expense_id, vendor_bill_id, file_path, created_by) values (${expenseId}, ${billId}, ${extra}, ${staff.id})`;
 
     for (const l of lines) {
-      await tx`insert into spend_lines (expense_id, vendor_bill_id, ingredient_id, item_name, quantity, amount_paise)
-        values (${expenseId}, ${billId}, ${l.ingredientId}, ${l.name}, ${l.baseQty}, ${l.amountPaise})`;
+      const baseUnit = l.ingredientId ? unitOf.get(l.ingredientId) : undefined;
+      const shownIn = baseUnit === "g" ? "kg" : baseUnit === "ml" ? "L" : "pc";
+      await tx`insert into spend_lines (expense_id, vendor_bill_id, ingredient_id, item_name, quantity, unit, amount_paise)
+        values (${expenseId}, ${billId}, ${l.ingredientId}, ${l.name}, ${l.baseQty}, ${shownIn}, ${l.amountPaise})`;
       if (l.ingredientId && l.baseQty > 0) {
         const perUnit = (l.amountPaise / l.baseQty).toFixed(4);
         // The only way stock changes: a movement row.

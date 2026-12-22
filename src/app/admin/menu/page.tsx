@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/auth";
 import { taxLine } from "@/lib/pricing";
 import { saveSocialLinks } from "@/lib/crm/actions";
 import Link from "next/link";
+import { AnalyticsForm } from "@/components/admin/analytics-form";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ type Item = EditableItem & { available: boolean; priceStatus: string; foodCostPa
 const TABS = [
   { key: "live", label: "Live menu" },
   { key: "off", label: "Off the menu" },
+  { key: "sections", label: "Sections" },
   { key: "addons", label: "Add-ons" },
   { key: "banners", label: "Banners" },
   { key: "settings", label: "Settings" },
@@ -52,13 +54,16 @@ export default async function MenuAdmin({ searchParams }: { searchParams: Promis
     select id, title, subtitle, link_url as "linkUrl", image_path as "imagePath", tone, placement, motif,
       cta_label as "ctaLabel", sort_order as "sortOrder", starts_on::text as "startsOn", ends_on::text as "endsOn"
     from banners where active order by sort_order, created_at desc`;
+  const [ga] = await sql<{ id: string | null }[]>`select value ->> 'id' as id from settings where key = 'google_analytics'`;
   const [social] = await sql<{ value: { instagram: string | null; google_review: string | null; whatsapp: string | null; email: string | null } }[]>`select value from settings where key = 'social_links'`;
-  const groups = [...new Set(items.map((i) => i.category))];
   const order = await sql<{ id: string; name: string; count: number }[]>`
     select c.id, c.name, (select count(*)::int from menu_items m where m.category_id = c.id and m.active) as count
     from categories c where c.active order by c.sort_order, c.name`;
+  // Every live section, empty ones too, so a new section can take its first dish.
+  const sectionNames = order.map((c) => c.name);
+  const groups = [...new Set([...items.map((i) => i.category), ...sectionNames])];
 
-  const counts: Record<Tab, number | null> = { live: items.length, off: retired.length, addons: addons.length, banners: banners.length, settings: null };
+  const counts: Record<Tab, number | null> = { live: items.length, off: retired.length, sections: order.length, addons: addons.length, banners: banners.length, settings: null };
   const tabs = TABS.filter((t) => t.key !== "settings" || staff.role === "owner");
   const card = "overflow-hidden rounded-2xl bg-surface";
   const close = (t: Tab) => (
@@ -107,13 +112,13 @@ export default async function MenuAdmin({ searchParams }: { searchParams: Promis
             </section>
           )}
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-            {groups.map((g) => (
+            {groups.filter((g) => items.some((i) => i.category === g)).map((g) => (
               <a key={g} href={`#cat-${encodeURIComponent(g)}`} className="flex-none rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold">
                 {g} <span className="text-muted">{items.filter((i) => i.category === g).length}</span>
               </a>
             ))}
           </div>
-          {groups.map((g) => (
+          {groups.filter((g) => items.some((i) => i.category === g)).map((g) => (
             <section key={g} id={`cat-${encodeURIComponent(g)}`} className="scroll-mt-4">
               <h2 className="mb-2 font-display text-[18px] uppercase">{g}</h2>
               <div className={card}>
@@ -139,6 +144,13 @@ export default async function MenuAdmin({ searchParams }: { searchParams: Promis
             {retired.map((i) => <RetiredRow key={i.id} item={i} />)}
             {retired.length === 0 && <p className="p-6 text-center text-sm text-muted">Nothing is off the menu.</p>}
           </div>
+        </section>
+      )}
+
+      {tab === "sections" && (
+        <section className="flex flex-col gap-3">
+          <p className="text-sm text-muted">The sections of your menu, in the order guests see them. They are also the filter buttons on the guest menu and in New Order. Rename one here and every dish in it follows. To move a dish to another section, use Live menu → Edit.</p>
+          <CategoryOrder categories={order} />
         </section>
       )}
 
@@ -190,10 +202,11 @@ export default async function MenuAdmin({ searchParams }: { searchParams: Promis
 
       {tab === "settings" && staff.role === "owner" && (
         <div className="flex flex-col gap-5">
+
           <section>
-            <h2 className="mb-1 font-display text-[18px] uppercase">Order of sections</h2>
-            <p className="mb-2 text-sm text-muted">Top of this list is the top of the guest menu. Inside each section, dishes run cheapest first.</p>
-            <CategoryOrder categories={order.filter((c) => c.count > 0)} />
+            <h2 className="mb-1 font-display text-[18px] uppercase">Google Analytics</h2>
+            <p className="mb-2 text-sm text-muted">Paste your GA4 measurement ID to count visits to the guest site (menu, checkout, order pages). Staff screens are never counted. Leave it empty to turn tracking off.</p>
+            <AnalyticsForm current={ga?.id ?? null} />
           </section>
           <section>
             <h2 className="mb-1 font-display text-[18px] uppercase">Contact &amp; social</h2>

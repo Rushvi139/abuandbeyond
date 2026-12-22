@@ -14,6 +14,8 @@ import { PropertyField } from "./property-field";
 import { VegMark } from "./veg-mark";
 import { UpiInfoCard } from "./upi-pay-button";
 import { submitPayuForm, type PayuForm } from "@/lib/payments/payu-client";
+import { describeOffer, fitsCredit, percentOff, type CheckoutAccount } from "@/lib/customers/offer";
+import { DuesDialog } from "./dues";
 
 type Stay = "hotel" | "villa" | "homestay" | "home";
 const STAYS: { id: Stay; label: string }[] = [
@@ -23,21 +25,26 @@ const STAYS: { id: Stay; label: string }[] = [
   { id: "home", label: "Home" },
 ];
 
-export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true, codOn = true, upiId = "", kitchenOverride = false, freeDrink = { minPaise: 0, choices: [] }, onAccount = null }: { deliveryFeePaise: number; sourceRef?: string; paymentsOn?: boolean; codOn?: boolean; upiId?: string; kitchenOverride?: boolean; freeDrink?: FreeDrink; onAccount?: string | null }) {
+export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true, codOn = true, upiId = "", kitchenOverride = false, freeDrink = { minPaise: 0, choices: [] }, onAccount = null, account = null }: { account?: CheckoutAccount | null; deliveryFeePaise: number; sourceRef?: string; paymentsOn?: boolean; codOn?: boolean; upiId?: string; kitchenOverride?: boolean; freeDrink?: FreeDrink; onAccount?: string | null }) {
   const cart = useCart();
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  // A returning guest on their own phone: who they are and where they were
+  // last time are filled in, like any delivery app. They can change any of it.
+  const last = !onAccount ? account?.places[0] : undefined;
+  const [name, setName] = useState(account?.name ?? "");
+  const [phone, setPhone] = useState(account?.phone ?? "");
+  const [placeId, setPlaceId] = useState(last?.id ?? "");
   const [altPhone, setAltPhone] = useState("");
   const open = useServiceOpen();
   const forcedOpen = useForcedOpen(kitchenOverride);
   const [scheduledFor, setScheduledFor] = useState("");
   const [codBusy, setCodBusy] = useState(false);
-  const [stay, setStay] = useState<Stay>("hotel");
-  const [propertyName, setPropertyName] = useState(onAccount ?? "");
-  const [stayId, setStayId] = useState("");
-  const [room, setRoom] = useState("");
-  const [pin, setPin] = useState<Pin>(null);
+  const [stay, setStay] = useState<Stay>(last && last.stayType !== "other" ? last.stayType : "hotel");
+  const [propertyName, setPropertyName] = useState(onAccount ?? last?.propertyName ?? "");
+  const [stayId, setStayId] = useState(last?.stayId ?? "");
+  const [room, setRoom] = useState(last?.room ?? "");
+  const [pin, setPin] = useState<Pin>(last?.lat != null && last.lng != null ? { lat: last.lat, lng: last.lng, accuracy: last.accuracy ?? 100 } : null);
+  const [duesOpen, setDuesOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,13 +54,38 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
 
   // GST is charged on what is actually paid for the food, so the discount comes
   // off first. The server works this out again before taking any money.
-  const discount = coupon?.discountPaise ?? 0;
+  // Their standing offer applies only to their own number; the server checks again.
+  const mine = !!account && phone === account.phone;
+  const offer = mine ? account!.offer : null;
+  const offerOff = offer?.kind === "percent" ? percentOff(cart.subtotalPaise, offer.percent) : 0;
+  const offerWins = offerOff > 0 && offerOff >= (coupon?.discountPaise ?? 0);
+  const discount = offerWins ? offerOff : coupon?.discountPaise ?? 0;
   const gst = gstOn(cart.subtotalPaise - discount);
   const total = cart.subtotalPaise - discount + gst + deliveryFeePaise;
   const shut = open === false && !scheduledFor && !forcedOpen;
   const valid = name.trim().length >= 2 && /^[6-9]\d{9}$/.test(phone) && cart.lines.length > 0 && !shut && (!onAccount || room.trim().length > 0);
 
-  async function pay(payOnDelivery = false) {
+  const canTab = mine && account!.payLater && !onAccount;
+  const tabFits = canTab && fitsCredit(account!.duesPaise, total, account!.limitPaise);
+
+  // A full tab says so as soon as the page opens, with the way to clear it.
+  const tabFull = canTab && account!.duesPaise >= account!.limitPaise;
+  useEffect(() => {
+    if (tabFull) setDuesOpen(true);
+  }, [tabFull]);
+
+  function pickPlace(id: string) {
+    const p = account?.places.find((x) => x.id === id);
+    setPlaceId(id);
+    if (!p) return;
+    if (p.stayType !== "other") setStay(p.stayType);
+    setPropertyName(p.propertyName ?? "");
+    setStayId(p.stayId ?? "");
+    setRoom(p.room ?? "");
+    setPin(p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng, accuracy: p.accuracy ?? 100 } : null);
+  }
+
+  async function pay(payOnDelivery = false, payLater = false) {
     if (!valid || busy) return;
     setBusy(true);
     setError(null);
@@ -66,6 +98,7 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
           couponCode: coupon?.code ?? "",
           scheduledFor,
           ...(payOnDelivery ? { payOnDelivery: true } : {}),
+          ...(payLater ? { payLater: true } : {}),
           ...(pin ? { lat: pin.lat, lng: pin.lng, accuracy: pin.accuracy } : {}),
           stayId,
           ...(earned ? { freeDrinkId } : {}),
@@ -77,7 +110,7 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
       const d = json.data as { code: string; number: number; amountPaise: number; payu?: PayuForm };
 
       // Pay-on-delivery orders are already confirmed on the server; no gateway step.
-      if ((d as { payOnDelivery?: boolean }).payOnDelivery || (d as { onAccount?: string }).onAccount) {
+      if ((d as { payOnDelivery?: boolean }).payOnDelivery || (d as { onAccount?: string }).onAccount || (d as { payLater?: boolean }).payLater) {
         cart.clear();
         router.push(`/o/${d.code}`);
         return;
@@ -167,6 +200,35 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
             will try this one if yours doesn&apos;t ring.
           </span>
         </div>
+        {!onAccount && account && account.places.length > 0 && (
+          <fieldset>
+            <legend className={`${label} mb-2`}>Your places</legend>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {account.places.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={placeId === p.id}
+                  onClick={() => pickPlace(p.id)}
+                  className={`flex min-w-[9.5rem] max-w-[13rem] flex-none flex-col items-start rounded-xl border-[1.5px] px-3 py-2 text-left ${placeId === p.id ? "border-ink bg-ink text-reversed" : "border-line bg-surface"}`}
+                >
+                  <span className="w-full truncate text-[14px] font-semibold">{p.label || p.propertyName}</span>
+                  <span className={`w-full truncate text-[12px] ${placeId === p.id ? "text-reversed/75" : "text-muted"}`}>
+                    {[p.room, p.lat != null ? "📍 pinned" : null].filter(Boolean).join(" · ") || p.stayType}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-pressed={placeId === ""}
+                onClick={() => { setPlaceId(""); setPropertyName(""); setStayId(""); setRoom(""); setPin(null); }}
+                className={`flex-none rounded-xl border-[1.5px] border-dashed px-3 text-[13px] font-semibold ${placeId === "" ? "border-ink" : "border-line"}`}
+              >
+                + New place
+              </button>
+            </div>
+          </fieldset>
+        )}
         <fieldset>
           <legend className={`${label} mb-2`}>Staying at</legend>
           <div className="grid grid-cols-4 gap-2">
@@ -236,7 +298,11 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
       <section className="mt-5 flex flex-col gap-2.5 rounded-[18px] bg-surface p-4 text-sm">
         <div className="flex justify-between"><span className="text-muted">Item total</span><span>{formatINR(cart.subtotalPaise, { decimals: true })}</span></div>
         {discount > 0 && (
-          <div className="flex justify-between text-success"><span>Coupon {coupon?.code}</span><span>−{formatINR(discount, { decimals: true })}</span></div>
+          <div className="flex justify-between text-success"><span>{offerWins ? `Your offer · ${describeOffer(offer)}` : `Coupon ${coupon?.code}`}</span><span>−{formatINR(discount, { decimals: true })}</span></div>
+        )}
+        {offerWins && coupon && <p className="-mt-1 text-[12px] text-muted">Your standing offer is bigger than the coupon, so we used that.</p>}
+        {offer?.kind === "free_item" && (
+          <div className="flex justify-between text-success"><span>{offer.itemName} (free, your offer)</span><span>₹0</span></div>
         )}
         {earned && (
           <div className="flex justify-between text-success"><span>{freeDrink.choices.find((c) => c.id === freeDrinkId)?.name ?? "Iced tea"} (free)</span><span>₹0</span></div>
@@ -265,6 +331,26 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
             </span>
           </button>
         )}
+
+        {/* The guest's own tab, for customers the owner switched pay later on for. */}
+        {canTab && (
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={() => (tabFits ? pay(false, true) : setDuesOpen(true))}
+              disabled={!valid || busy}
+              className="flex h-[56px] w-full flex-col items-center justify-center rounded-[16px] border-2 border-ink bg-acid/40 disabled:opacity-50"
+            >
+              <span className="text-[15px] font-bold">{tabFits ? `Pay later · ${formatINR(total, { decimals: true })}` : "Pay later is full"}</span>
+              <span className="text-[11px] font-medium text-muted">
+                {tabFits
+                  ? `On your tab · ${formatINR(account!.duesPaise)} of ${formatINR(account!.limitPaise)} used`
+                  : `${formatINR(account!.duesPaise)} due · tap to clear it`}
+              </span>
+            </button>
+          </div>
+        )}
+        {duesOpen && account && <DuesDialog duesPaise={account.duesPaise} limitPaise={account.limitPaise} onClose={() => setDuesOpen(false)} />}
 
         {/* PayU online payment */}
         {paymentsOn && !onAccount && (

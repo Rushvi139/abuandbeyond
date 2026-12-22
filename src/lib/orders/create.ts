@@ -5,8 +5,11 @@ import { db } from "@/lib/db";
 import { earnsFreeDrink, getFreeDrink } from "@/lib/orders/free-drink";
 import { checkCoupon } from "@/lib/orders/coupons";
 import { isBookableSlot } from "@/lib/hours";
-import { gstOn } from "@/lib/pricing";
+import { formatINR, gstOn } from "@/lib/pricing";
 import { rememberable } from "@/lib/stays-search";
+import { titleCase } from "@/lib/text";
+import { OPEN_DUES, rememberPlace } from "@/lib/customers/account";
+import { fitsCredit, percentOff } from "@/lib/customers/offer";
 
 /** Matches PRECISE_M in lib/orders/nav.ts: a pin this good can locate a hotel. */
 const PIN_GOOD_ENOUGH_M = 150;
@@ -81,6 +84,8 @@ export const CheckoutSchema = z.object({
   /** ISO instant for a scheduled delivery; empty or absent means as soon as possible. */
   scheduledFor: z.string().trim().max(40).optional().or(z.literal("")),
   payOnDelivery: z.boolean().optional(),
+  /** Put it on the guest's tab. Only for customers the owner switched it on for, under their limit. */
+  payLater: z.boolean().optional(),
   /** Which iced tea the guest picked for the free-drink offer. Checked on the server. */
   freeDrinkId: z.string().uuid().optional().or(z.literal("")),
   lines: z
@@ -103,7 +108,7 @@ type OptRow = { id: string; name: string; price_delta_paise: number; group_name:
 type AddonRow = { id: string; name: string; price_paise: number; menu_item_id: string };
 
 /** Prices the cart from the database and creates customer + order (pending_payment). */
-export async function createOrder(input: CheckoutInput, opts: { source?: string; createdBy?: string | null; noDeliveryFee?: boolean } = {}) {
+export async function createOrder(input: CheckoutInput, opts: { source?: string; createdBy?: string | null; noDeliveryFee?: boolean; guestId?: string | null } = {}) {
   const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
   const sql = db();
   const items = await sql<ItemRow[]>`select id, name, station_id, cuisine, is_veg, price_paise, available, active from menu_items where id in ${sql(itemIds)}`;
@@ -177,7 +182,19 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
     scheduledFor = at;
   }
 
+  const name = titleCase(input.name);
+  const web = (opts.source ?? "web") === "web";
+
   return sql.begin(async (tx) => {
+    // One record per phone, name in Title Case: "ashu" and "Ashu" are the same guest.
+    const [customer] = await tx<{ id: string; offerKind: string | null; offerPct: number | null; offerItem: string | null; payLater: boolean; limit: number }[]>`
+      insert into customers (phone, name) values (${phone}, ${name})
+      on conflict (phone) do update set name = coalesce(nullif(excluded.name, ''), customers.name), updated_at = now()
+      returning id, offer_kind as "offerKind", offer_percent as "offerPct", offer_item_id as "offerItem", pay_later as "payLater", credit_limit_paise::bigint as limit`;
+    // A standing offer or a tab belongs to the guest, not to whoever types
+    // their number: on the website it needs this device to be theirs (the
+    // signed cookie from an earlier order). Staff taking an order are trusted.
+    const theirs = !web || opts.guestId === customer.id;
     // The coupon is re-checked here, inside the transaction, against the price
     // the server just worked out. Whatever the browser said the discount was
     // is not consulted — it is a number from a form.
@@ -195,10 +212,24 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
 
     // GST is charged on what the customer actually pays for the food, so the
     // discount comes off the taxable value before the 5% is worked out.
+    let promoCode: string | null = null;
+    if (theirs && customer.offerKind === "percent" && customer.offerPct) {
+      const off = percentOff(subtotal, customer.offerPct);
+      // The better of the two, never both: a coupon on top of a standing offer
+      // is a discount nobody decided to give.
+      if (off > discount) {
+        discount = off;
+        coupon = null;
+        promoCode = `OFFER ${customer.offerPct}%`;
+      }
+    }
+    let offerItem: ItemRow | null = null;
+    if (theirs && customer.offerKind === "free_item" && customer.offerItem) {
+      [offerItem] = await tx<ItemRow[]>`select id, name, station_id, cuisine, is_veg, price_paise, available, active from menu_items
+        where id = ${customer.offerItem} and active and available`;
+    }
     const gst = gstOn(subtotal - discount);
     const total = subtotal - discount + gst + deliveryFee;
-    const [customer] = await tx<{ id: string }[]>`insert into customers (phone, name) values (${phone}, ${input.name})
-      on conflict (phone) do update set name = coalesce(excluded.name, customers.name) returning id`;
     const [property] = input.sourceRef
       ? await tx<{ id: string; name: string; billing: string }[]>`select id, name, billing from properties where slug = ${input.sourceRef} and active`
       : [];
@@ -207,7 +238,14 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
     // is what lets the partner check each order against a guest.
     const onAccount = property?.billing === "credit" && (opts.source ?? "web") === "web" ? property : null;
     if (onAccount && !input.roomOrLandmark?.trim()) throw new Error(`Add your room number — this order goes on ${onAccount.name}'s account.`);
-    const paymentMode = onAccount ? "credit" : input.payOnDelivery ? "on_delivery" : "online";
+    if (input.payLater && !onAccount) {
+      if (!theirs || !customer.payLater) throw new Error("Pay later isn't on for this number.");
+      const [d] = await tx<{ n: number }[]>`select coalesce(sum(total_paise), 0)::bigint as n from orders where customer_id = ${customer.id} and ${tx.unsafe(OPEN_DUES)}`;
+      const dues = Number(d.n);
+      if (!fitsCredit(dues, total, Number(customer.limit)))
+        throw new Error(`Pay later limit reached: ${formatINR(dues)} due, limit ${formatINR(Number(customer.limit))}. Clear your dues to use it again, or pay for this order now.`);
+    }
+    const paymentMode = onAccount ? "credit" : input.payLater ? "pay_later" : input.payOnDelivery ? "on_delivery" : "online";
     const stay = await resolveStay(tx as unknown as Sql, input);
     const [order] = await tx<{ id: string; order_code: string; order_number: number }[]>`insert into orders
       (customer_id, status, source, source_ref, property_id, stay_id, location_accuracy_m, stay_type, property_name, room_or_landmark, lat, lng, notes,
@@ -215,7 +253,7 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
       values (${customer.id}, 'pending_payment', ${opts.source ?? "web"}, ${input.sourceRef ?? null}, ${property?.id ?? null},
         ${stay?.id ?? null}, ${input.lat != null && input.accuracy != null ? Math.round(input.accuracy) : null},
         ${input.stayType}, ${input.propertyName || null}, ${input.roomOrLandmark || null}, ${input.lat ?? null}, ${input.lng ?? null},
-        ${input.notes || null}, ${input.altPhone ? "+91" + input.altPhone : null}, ${scheduledFor}, ${paymentMode}, ${subtotal}, ${discount}, ${coupon?.code ?? null}, ${gst}, ${deliveryFee}, ${total}, ${opts.createdBy ?? null})
+        ${input.notes || null}, ${input.altPhone ? "+91" + input.altPhone : null}, ${scheduledFor}, ${paymentMode}, ${subtotal}, ${discount}, ${coupon?.code ?? promoCode}, ${gst}, ${deliveryFee}, ${total}, ${opts.createdBy ?? null})
       returning id, order_code, order_number`;
     if (stay?.learned) await tx`update stays set first_order_id = ${order.id} where id = ${stay.id} and first_order_id is null`;
     for (const p of priced) {
@@ -233,11 +271,22 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
         (order_id, menu_item_id, name_snapshot, station_id, cuisine, is_veg, unit_price_paise, quantity, line_total_paise, note)
         values (${order.id}, ${freeDrink.id}, ${freeDrink.name}, ${freeDrink.station_id}, ${freeDrink.cuisine}, ${freeDrink.is_veg}, 0, 1, 0, ${freeDrinkNote})`;
     }
+    if (offerItem) {
+      await tx`insert into order_items
+        (order_id, menu_item_id, name_snapshot, station_id, cuisine, is_veg, unit_price_paise, quantity, line_total_paise, note)
+        values (${order.id}, ${offerItem.id}, ${offerItem.name}, ${offerItem.station_id}, ${offerItem.cuisine}, ${offerItem.is_veg}, 0, 1, 0, ${"FREE — their standing offer"})`;
+    }
+    if (input.phone !== "0000000000") {
+      await rememberPlace(tx as unknown as Sql, customer.id, {
+        stayType: input.stayType, propertyName: input.propertyName, room: input.roomOrLandmark, stayId: stay?.id ?? null,
+        lat: input.lat, lng: input.lng, accuracy: input.accuracy,
+      });
+    }
     if (coupon) {
       await tx`insert into coupon_redemptions (coupon_id, order_id, customer_id, discount_paise)
         values (${coupon.id}, ${order.id}, ${customer.id}, ${discount})`;
     }
     await tx`insert into order_status_events (order_id, from_status, to_status) values (${order.id}, null, 'pending_payment')`;
-    return { id: order.id, code: order.order_code, number: order.order_number, totalPaise: total, scheduledFor, discountPaise: discount, promoCode: coupon?.code ?? null, customerName: input.name, phone, customerId: customer.id, onAccount: onAccount?.name ?? null };
+    return { id: order.id, code: order.order_code, number: order.order_number, totalPaise: total, scheduledFor, discountPaise: discount, promoCode: coupon?.code ?? null, customerName: name, phone, customerId: customer.id, onAccount: onAccount?.name ?? null, payLater: paymentMode === "pay_later" };
   });
 }
