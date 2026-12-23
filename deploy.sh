@@ -38,7 +38,7 @@ say "5/5  Checking the site answers"
 ok=0
 i=0
 while [ "$i" -lt 30 ]; do
-  code=$(docker compose exec -T app sh -c 'wget -qS -O /dev/null http://localhost:3000/ 2>&1 | awk "/HTTP\//{print \$2; exit}"' 2>/dev/null || true)
+  code=$(docker compose exec -T app sh -c 'wget -qS -O /dev/null http://127.0.0.1:3000/ 2>&1 | awk "/HTTP\//{print \$2; exit}"' 2>/dev/null || true)
   if [ "$code" = "200" ]; then ok=1; break; fi
   i=$((i + 1))
   sleep 2
