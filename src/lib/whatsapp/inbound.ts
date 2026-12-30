@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { LEGAL } from "@/lib/legal";
 import { hoursLine } from "@/lib/hours";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/orders/status";
 import { rateLimit } from "@/lib/rate-limit";
@@ -30,13 +31,13 @@ function reply(intent: ReturnType<typeof intentOf>, last: Latest | null): string
     case "start":
       return "Welcome back. You'll get order updates here again.";
     case "track":
-      if (last) return `Order #${last.number} is ${STATUS_LABEL[last.status].toLowerCase()}.\nFollow it live: ${site()}/o/${last.code}`;
+      if (last) return `Order #${last.number} is ${last.status === "paid" ? "confirmed" : STATUS_LABEL[last.status].toLowerCase()}.\nFollow it live: ${site()}/o/${last.code}`;
       return `We can't see an order for this number yet. Order here: ${menu}`;
     case "reorder":
       if (last) return `Last time you had ${last.lines.join(", ")}.\nOrder it again: ${menu}`;
       return `Order here: ${menu}`;
     default:
-      return `Hi, this is Abu & Beyond. Menu and ordering: ${menu}\nWe deliver ${hoursLine()}.\nReply TRACK for your latest order.`;
+      return `Hi, this is Abu & Beyond. Menu and ordering: ${menu}\nWe deliver ${hoursLine()}.\nReply TRACK for your latest order. This chat answers by itself, so for anything else please call ${LEGAL.support.phoneDisplay}.`;
   }
 }
 

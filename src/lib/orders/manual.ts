@@ -87,18 +87,19 @@ export async function createManualOrder(raw: ManualOrderInput): Promise<{ error?
     );
 
     const sql = db();
-    await transition(order.id, "paid", { actorId: staff.id, note: `manual order (${d.kind}, ${d.payment})` });
-    if (d.kitchenNote) await sql`update orders set kitchen_note = ${d.kitchenNote} where id = ${order.id}`;
-
     // Complimentary: nothing to pay or collect. The menu value stays as the
     // subtotal and the whole of it is the discount, so sales count zero and
-    // Day Close can show what was given away.
+    // Day Close can show what was given away. Done before the order is confirmed, so the
+    // guest's WhatsApp never quotes a price for something free.
     if (d.payment === "complimentary") {
       await sql`update orders set discount_paise = subtotal_paise, gst_paise = 0, delivery_fee_paise = 0, total_paise = 0,
         promo_code = 'COMPLIMENTARY', comp_reason = ${d.compReason}, comp_by = ${staff.id},
         collected_at = now(), collected_by = ${staff.id}
         where id = ${order.id}`;
     }
+
+    await transition(order.id, "paid", { actorId: staff.id, note: `manual order (${d.kind}, ${d.payment})` });
+    if (d.kitchenNote) await sql`update orders set kitchen_note = ${d.kitchenNote} where id = ${order.id}`;
 
     // Paid at the counter: it is in hand now, so it goes straight into the
     // cash book the same way a rider's collection does.

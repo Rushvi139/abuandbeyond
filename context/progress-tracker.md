@@ -342,6 +342,27 @@ Update this file after every meaningful implementation change.
   Fixed the pre-existing `<a>`→`<Link>` lint errors on /kitchen and /rider
   that were failing `npm run build`.
 
+### WhatsApp order messages: fixes before go-live (30 Dec 2026)
+
+- One refused message used to jam the whole queue (`send_after` set to null).
+  Fixed; rows are also claimed before sending, so no double messages.
+- Default is two messages: confirmed, and delivered with the Google review
+  link. On-the-way and keep-cash-ready are built and optional.
+- New owner page Admin → WhatsApp: Off / Only my test numbers / On for guests,
+  which messages, a test button, the last 30 results with reasons, and the
+  template wording. Off by default (settings key `whatsapp_messages`, 0044).
+- Owner chose straight to Meta (30 Dec, 6 PM). Meta has no button for the last
+  step, so Admin → WhatsApp has "Connect this number" (register + subscribe).
+- Two connections: MSG91 (number stays in the WhatsApp Business app) or
+  straight to Meta. Keys in `.env` decide. See DEPLOY.md.
+- Review button goes to `/review`, which forwards to the link in Admin.
+  Wording asks every guest: Google forbids asking only happy ones.
+- No messages to walk-ins (0000000000); no price on free or hotel-account orders.
+- `src/lib/whatsapp/flow.db.test.ts` runs the whole path against Postgres when
+  TEST_DATABASE_URL is set.
+- Multi-outlet: the templates name Abu & Beyond, so Pushkar stays Off until it
+  has its own number, keys and templates.
+
 ### WhatsApp order notifications (outbox + Cloud API) — built, not yet live
 
 - Guests have no login, so the order page stays the source of truth and
@@ -487,11 +508,10 @@ using `public/brand/bear-eating.webp|webm`. Code animation, not AI video
   `https://abuandbeyond.in/api/payu/webhook` in the PayU dashboard.
   PayU fees (MDR) and settlements are not recorded yet.
 
-- WhatsApp go-live (owner): submit the 4 templates in WhatsApp Manager and
-  wait for approval; create a system-user permanent token; set
-  `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` in the server `.env`;
-  then `./deploy.sh` to start the `whatsapp` service. Until then every row is
-  `skipped` and nothing is sent. First real send needs the owner's go-ahead.
+- WhatsApp go-live (owner): number +91 94626 12045, chosen 30 Dec 2026. Connect
+  it (DEPLOY.md → WhatsApp), submit the 2 needed templates, put the keys in the
+  server `.env`, `./deploy.sh`, then test from Admin → WhatsApp. Turning it on
+  for guests needs the owner's go-ahead.
 - Not started, needs confirming: a WhatsApp one-time-code (or magic-link)
   order lookup to replace phone + order number, and a pre-filled reorder cart.
 

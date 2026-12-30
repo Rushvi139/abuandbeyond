@@ -1,5 +1,7 @@
 import { CheckoutScreen } from "@/components/store/checkout-screen";
 import { payuConfigured } from "@/lib/payments/payu";
+import { whatsappConfigured } from "@/lib/whatsapp/client";
+import { messageSettings } from "@/lib/whatsapp/settings";
 import { codAllowed } from "@/lib/orders/cod";
 import { getUpiId, getKitchenOverride } from "@/lib/orders/override-actions";
 import { cookies } from "next/headers";
@@ -34,5 +36,5 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         places: acc.places.map((p) => ({ id: p.id, label: p.label, stayType: p.stayType, propertyName: p.propertyName, room: p.room, stayId: p.stayId, lat: p.lat, lng: p.lng, accuracy: p.accuracy })),
       }
     : null;
-  return <CheckoutScreen account={account} deliveryFeePaise={fee} sourceRef={src} paymentsOn={payuConfigured()} codOn={await codAllowed()} upiId={upiId} kitchenOverride={kitchenOverride} freeDrink={freeDrink} onAccount={partner?.name ?? null} />;
+  return <CheckoutScreen account={account} deliveryFeePaise={fee} sourceRef={src} paymentsOn={payuConfigured()} codOn={await codAllowed()} upiId={upiId} kitchenOverride={kitchenOverride} freeDrink={freeDrink} onAccount={partner?.name ?? null} whatsappOn={whatsappConfigured() && (await messageSettings()).mode === "live"} />;
 }

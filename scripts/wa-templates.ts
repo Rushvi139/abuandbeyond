@@ -3,8 +3,9 @@
 import { templateSubmissionText } from "../src/lib/whatsapp/templates";
 
 console.log(`
-Submit these at business.facebook.com -> WhatsApp Manager -> Message templates.
-All four are UTILITY: they concern an order the guest already placed.
-Submitting an order update as MARKETING gets it rejected and costs more.
+Submit these where your WhatsApp number is connected: MSG91 -> WhatsApp ->
+Templates, or WhatsApp Manager -> Message templates if you connect directly to Meta.
+Choose UTILITY for each. Only the first two are needed. The same list is in
+Admin -> WhatsApp.
 `);
 console.log(templateSubmissionText());

@@ -25,7 +25,7 @@ const STAYS: { id: Stay; label: string }[] = [
   { id: "home", label: "Home" },
 ];
 
-export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true, codOn = true, upiId = "", kitchenOverride = false, freeDrink = { minPaise: 0, choices: [] }, onAccount = null, account = null }: { account?: CheckoutAccount | null; deliveryFeePaise: number; sourceRef?: string; paymentsOn?: boolean; codOn?: boolean; upiId?: string; kitchenOverride?: boolean; freeDrink?: FreeDrink; onAccount?: string | null }) {
+export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true, codOn = true, upiId = "", kitchenOverride = false, freeDrink = { minPaise: 0, choices: [] }, onAccount = null, account = null, whatsappOn = false }: { whatsappOn?: boolean; account?: CheckoutAccount | null; deliveryFeePaise: number; sourceRef?: string; paymentsOn?: boolean; codOn?: boolean; upiId?: string; kitchenOverride?: boolean; freeDrink?: FreeDrink; onAccount?: string | null }) {
   const cart = useCart();
   const router = useRouter();
   // A returning guest on their own phone: who they are and where they were
@@ -174,7 +174,7 @@ export function CheckoutScreen({ deliveryFeePaise, sourceRef, paymentsOn = true,
             <span className="flex items-center border-r border-line px-3 text-base font-semibold">+91</span>
             <input id="wa" inputMode="numeric" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit number" className="flex-1 bg-transparent px-3 text-base" />
           </div>
-          <span className="text-xs text-hill">Your confirmation and live updates arrive here.</span>
+          <span className="text-xs text-hill">{whatsappOn ? "Abu & Beyond will WhatsApp you here about this order: a confirmation, and a message once it's delivered." : "We'll use this number if we need to reach you about your order."}</span>
         </div>
         {/* Mount Abu has real dead spots — inside the older hotels, down
             towards Gaumukh. A rider at the gate with one unreachable number

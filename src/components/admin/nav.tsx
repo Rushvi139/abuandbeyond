@@ -40,6 +40,11 @@ const GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Messages",
+    ownerOnly: true,
+    items: [{ href: "/admin/whatsapp", label: "WhatsApp", icon: "💬" }],
+  },
+  {
     label: "Finance",
     ownerOnly: true,
     items: [

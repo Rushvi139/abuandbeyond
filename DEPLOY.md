@@ -184,10 +184,26 @@ one signs.
 Nothing is live until a payment has actually gone through. Sandbox UPI
 `testsuccess@gocash` is the two-minute version of that test.
 
-## WhatsApp (Meta Cloud API)
+## WhatsApp order messages
 
-Order updates and replies go through the Cloud API; nothing sends until these
-are in the server `.env` (then `./deploy.sh`):
+Guests get a message when an order is confirmed and one with the Google review
+link when it is delivered. Nothing is sent until the keys below are in the
+server `.env` **and** Admin → WhatsApp is switched from Off.
+
+Fill one block only. After changing `.env`, run `docker compose up -d` (no
+rebuild needed).
+
+**Through MSG91.** The number stays in the WhatsApp Business app on the phone,
+and staff keep reading and answering guests there.
+
+| Variable | Where it comes from |
+|---|---|
+| `MSG91_AUTH_KEY` | MSG91 → Authkey |
+| `MSG91_WHATSAPP_NUMBER` | the connected number, with 91 in front |
+| `MSG91_TEMPLATE_NAMESPACE` | the `namespace` in the sample code MSG91 shows for a template |
+
+**Straight to Meta.** No partner and no monthly fee, but the number has to be
+deleted from the WhatsApp app first, which loses its chats.
 
 | Variable | Where it comes from |
 |---|---|
@@ -195,10 +211,30 @@ are in the server `.env` (then `./deploy.sh`):
 | `WHATSAPP_ACCESS_TOKEN` | a **system-user permanent token** (not the 24-hour test token) |
 | `WHATSAPP_VERIFY_TOKEN` | any long random string you invent; paste the same one into Meta |
 | `WHATSAPP_APP_SECRET` | Meta app → Settings → Basic → App secret |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | the account ID shown on API setup; needed for replies and delivery ticks |
 
-1. Submit the four templates (`npm run wa:templates` prints them) and wait for approval.
-2. In the Meta app → WhatsApp → Configuration, set the callback URL to
-   `https://abuandbeyond.in/api/whatsapp/webhook`, the verify token above, and
-   subscribe to the **messages** field. Meta calls it once to check the token.
-3. The webhook rejects any request whose signature does not match the app
-   secret, so an unset `WHATSAPP_APP_SECRET` means replies are refused, by design.
+For this one, also set the callback URL to
+`https://abuandbeyond.in/api/whatsapp/webhook` in the Meta app → WhatsApp →
+Configuration, with the verify token above, and subscribe to **messages**. The
+webhook refuses anything not signed with the app secret, so an unset
+`WHATSAPP_APP_SECRET` means replies are refused, by design.
+
+After the number is added in Meta and its keys are in `.env`, press **Connect
+this number** in Admin → WhatsApp. Meta has no button for that step.
+
+**Then, for either:**
+
+1. Submit the two needed templates. Admin → WhatsApp lists the exact wording.
+2. When they are approved, put your own number in Admin → WhatsApp, choose
+   "Only my test numbers", save, and press the test button.
+3. Place one real order with that number and walk it to delivered.
+4. Choose "On for guests".
+
+The review button opens `https://abuandbeyond.in/review`, which forwards to the
+Google link in Admin → Menu → Contact & social. Change the link there; the
+template never needs approving again.
+
+If guests stop getting messages, Admin → WhatsApp shows the reason beside each
+one. A guest who asks to stop: untick "OK to message on WhatsApp" on their
+customer page.
+

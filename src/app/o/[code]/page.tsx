@@ -9,6 +9,7 @@ import { RidgeRun } from "@/components/store/ridge-run";
 import { formatINR } from "@/lib/pricing";
 import { getOrderByCode } from "@/lib/orders/queries";
 import { CUSTOMER_STEPS, STATUS_LABEL, stepIndex } from "@/lib/orders/status";
+import { confirmationOnWhatsApp } from "@/lib/whatsapp/settings";
 import { ResumePayment } from "@/components/store/resume-payment";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,8 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const links = await socialLinks();
   const wa = links.whatsapp;
 
-  const waOn = Boolean(process.env.WHATSAPP_ACCESS_TOKEN);
+  // Said only when a confirmation really is going to this guest's phone.
+  const waOn = await confirmationOnWhatsApp(order.id);
   const idx = stepIndex(order.status);
   const done = order.status === "delivered";
   const dead = order.status === "cancelled" || order.status === "payment_failed" || order.status === "pending_payment";
@@ -66,7 +68,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
               : dead
                 ? "Payment didn't complete. Order again from the menu, or message us."
                 : waOn
-                  ? "Confirmation sent to your WhatsApp. Updates land there too."
+                  ? "Your confirmation is on its way to your WhatsApp. This page updates live as your food moves."
                   : "Keep this page open; it updates live as your food moves."}
         </p>
       </div>
@@ -80,7 +82,7 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
             <div className="flex flex-col">
               <span className="text-base font-bold">{done ? "Enjoy!" : "Arriving in about"}</span>
               <span className="font-display text-[26px]">{done ? "" : eta ? `${eta} MIN` : "30–40 MIN"}</span>
-              <span className="text-xs text-muted">{done ? (waOn ? "Rate us from the WhatsApp link" : "Thanks for ordering") : "Kitchen confirms the time once it accepts"}</span>
+              <span className="text-xs text-muted">{done ? "Thanks for ordering" : "Kitchen confirms the time once it accepts"}</span>
             </div>
           </div>
           <ol className="mt-4 flex flex-col">

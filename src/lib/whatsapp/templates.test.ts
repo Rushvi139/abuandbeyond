@@ -14,8 +14,7 @@ describe("whatsapp templates", () => {
   });
 
   it.each(all)("%s is a utility template, not marketing", (_k, t) => {
-    // An order update submitted as MARKETING is rejected, and marketing also
-    // costs more per message and needs a separate opt-in.
+    // Marketing costs about seven times as much per message.
     expect(t.category).toBe("UTILITY");
   });
 
@@ -38,6 +37,17 @@ describe("whatsapp templates", () => {
 
   it.each(all)("%s stays well inside the 1024-character body limit", (_k, t) => {
     expect(t.body.length).toBeLessThan(1024);
+  });
+
+  it("asks every guest for a review, not only the happy ones", () => {
+    // Google forbids "selectively soliciting positive reviews".
+    expect(TEMPLATES.order_delivered.body).not.toMatch(/if (it|you) (did|liked|loved|enjoyed)|5.?star|discount|free/i);
+    // Meta counts a feedback request as utility only for a specific order.
+    expect(TEMPLATES.order_delivered.body).toContain("order #{{1}}");
+  });
+
+  it.each(all)("%s doesn't invite a reply nobody would read", (_k, t) => {
+    expect(t.body).not.toMatch(/\breply\b|message us|write to us/i);
   });
 
   it("prints every template for submission", () => {

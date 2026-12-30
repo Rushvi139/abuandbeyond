@@ -1,17 +1,18 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { clockLabel } from "@/lib/hours";
 import { formatINR } from "@/lib/pricing";
-import { REVIEW_BASE, TEMPLATES } from "@/lib/whatsapp/templates";
 import { queueMessage } from "@/lib/whatsapp/outbox";
+import { clean, confirmedFor, firstName, type OrderKind } from "@/lib/whatsapp/rules";
+import { messageSettings, reviewLink } from "@/lib/whatsapp/settings";
+import { TEMPLATES } from "@/lib/whatsapp/templates";
 
 /**
  * Which order events are worth a guest's attention.
  *
- * Three, deliberately. A message per status change would be five or six
- * notifications for one dinner, which is how a business gets muted — and on
- * WhatsApp, muted means the delivered message asking for a review is never
- * seen either.
+ * Two by default: confirmed, and delivered with the review link. "On the way"
+ * and "keep the cash ready" are built and can be switched on in Admin →
+ * WhatsApp, but every extra message is another cost and another reason to
+ * mute us, and on WhatsApp muted means the review ask is never seen either.
  */
 type OrderRow = {
   id: string;
@@ -19,6 +20,8 @@ type OrderRow = {
   code: string;
   totalPaise: number;
   paymentMode: string;
+  source: string;
+  promoCode: string | null;
   collectedAt: string | null;
   isDemo: boolean;
   scheduledFor: string | null;
@@ -34,7 +37,7 @@ type OrderRow = {
 async function load(orderId: string): Promise<OrderRow | null> {
   const [row] = await db()<OrderRow[]>`
     select o.id, o.order_number as "number", o.order_code as code, o.total_paise as "totalPaise",
-      o.payment_mode as "paymentMode", o.collected_at as "collectedAt", o.is_demo as "isDemo",
+      o.payment_mode as "paymentMode", o.source, o.promo_code as "promoCode", o.collected_at as "collectedAt", o.is_demo as "isDemo",
       o.scheduled_for as "scheduledFor", o.property_name as "propertyName",
       o.room_or_landmark as "roomOrLandmark", o.stay_type as "stayType",
       c.id as "customerId", c.name, c.phone, c.whatsapp_opt_in as "optIn"
@@ -43,82 +46,67 @@ async function load(orderId: string): Promise<OrderRow | null> {
   return row ?? null;
 }
 
-const firstName = (n: string | null) => (n?.trim().split(/\s+/)[0] || "there").slice(0, 40);
-const whereTo = (o: OrderRow) => [o.propertyName, o.roomOrLandmark].filter(Boolean).join(", ") || o.stayType;
+const whereTo = (o: OrderRow) => clean([o.propertyName, o.roomOrLandmark].filter(Boolean).join(", "), "you");
+/** Counter pickups are stored as an order to "Pickup at kitchen" (orders/manual.ts). */
+const isPickup = (o: OrderRow) => o.source === "manual" && o.stayType === "other" && o.propertyName === "Pickup at kitchen";
 
-/** The review link the owner set in /admin, if there is one. */
-async function reviewLink(): Promise<string | null> {
-  try {
-    const [row] = await db()<{ value: { google_review?: string | null } }[]>`select value from settings where key = 'social_links'`;
-    return row?.value?.google_review?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Meta wants only the bit after the button's fixed URL prefix. */
+/** Meta wants only the bit after the button's fixed address. */
 const urlButton = (suffix: string) => ({ type: "button" as const, sub_type: "url" as const, index: "0" as const, parameters: [{ type: "text" as const, text: suffix }] });
 const body = (...texts: string[]) => ({ type: "body" as const, parameters: texts.map((text) => ({ type: "text" as const, text })) });
 
 /**
  * Queues whatever this status change deserves.
  *
- * Called from `transition`, after the status is committed. A demo order or a
- * guest who opted out gets nothing; everything else is written to the outbox
- * and delivered by the dispatcher.
+ * Called from `transition`, after the status is committed, so it never
+ * throws: a message is not worth failing an order over. A demo order or a
+ * guest who opted out gets nothing. Everything else is written to the outbox,
+ * which decides whether this number may be messaged right now.
  */
 export async function notifyOrderStatus(orderId: string, to: string): Promise<void> {
-  const kinds: Record<string, string> = { paid: "order_confirmed", out_for_delivery: "order_on_the_way", delivered: "order_delivered" };
-  const kind = kinds[to];
-  if (!kind) return;
+  try {
+    await notify(orderId, to);
+  } catch (e) {
+    console.error("whatsapp: could not prepare the message for", to, e);
+  }
+}
+
+async function notify(orderId: string, to: string): Promise<void> {
+  if (!["paid", "out_for_delivery", "delivered"].includes(to)) return;
 
   const o = await load(orderId);
   if (!o) return;
   // Demos walk the whole flow on purpose; they must never reach a real phone.
   if (o.isDemo || !o.optIn) return;
 
-  const common = { orderId: o.id, customerId: o.customerId, toPhone: o.phone };
+  const { kinds } = await messageSettings();
+  const pickup = isPickup(o);
+  const send = (kind: OrderKind, components: Parameters<typeof queueMessage>[0]["payload"]["components"]) =>
+    kinds.includes(kind)
+      ? queueMessage({ orderId: o.id, customerId: o.customerId, toPhone: o.phone, kind, template: TEMPLATES[kind].name, payload: { components } })
+      : Promise.resolve();
 
-  if (kind === "order_confirmed") {
-    const when = o.scheduledFor ? `delivery at ${clockLabel(new Date(o.scheduledFor))}` : formatINR(o.totalPaise, { decimals: true });
-    await queueMessage({
-      ...common,
-      kind,
-      template: TEMPLATES.order_confirmed.name,
-      payload: { components: [body(firstName(o.name), String(o.number), when), urlButton(o.code)] },
-    });
+  if (to === "paid") {
+    const when = confirmedFor({ ...o, pickup, complimentary: o.promoCode === "COMPLIMENTARY" });
+    await send("order_confirmed", [body(firstName(o.name), String(o.number), when), urlButton(o.code)]);
     return;
   }
 
-  if (kind === "order_on_the_way") {
-    await queueMessage({
-      ...common,
-      kind,
-      template: TEMPLATES.order_on_the_way.name,
-      payload: { components: [body(String(o.number), whereTo(o))] },
-    });
+  if (to === "out_for_delivery") {
+    if (pickup) return;
+    await send("order_on_the_way", [body(String(o.number), whereTo(o)), urlButton(o.code)]);
     // Pay on delivery and not yet collected: say the amount before the rider
     // is at the door, so nobody is hunting for cash on the step.
     if (o.paymentMode === "on_delivery" && !o.collectedAt) {
-      await queueMessage({
-        ...common,
-        kind: "collect_at_door",
-        template: TEMPLATES.collect_at_door.name,
-        payload: { components: [body(String(o.number), formatINR(o.totalPaise, { decimals: true }))] },
-      });
+      await send("collect_at_door", [body(String(o.number), formatINR(o.totalPaise, { decimals: true }))]);
     }
     return;
   }
 
-  // Delivered: the review ask. Only when there is somewhere to send them.
-  const link = await reviewLink();
-  // The registered button is https://g.page/r/{{1}}; a link on another host
-  // cannot be sent through it, so skip rather than send a broken message.
-  if (!link || !link.startsWith(REVIEW_BASE)) return;
-  await queueMessage({
-    ...common,
-    kind,
-    template: TEMPLATES.order_delivered.name,
-    payload: { components: [body(String(o.number), "Abu & Beyond"), urlButton(link.slice(REVIEW_BASE.length))] },
-  });
+  // Delivered: the review ask. Only when there is a Google link to send them to.
+  if (!kinds.includes("order_delivered")) return;
+  if (!(await reviewLink())) {
+    console.error("whatsapp: no Google review link in Admin → Contact & social, so the delivered message was not sent");
+    return;
+  }
+  await send("order_delivered", [body(String(o.number), pickup ? "picked up" : "delivered")]);
 }

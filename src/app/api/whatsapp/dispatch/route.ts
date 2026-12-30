@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
  * ordering slow, and a send that fails has somewhere to wait.
  *
  * Called every half minute by the `whatsapp` service in docker-compose, and
- * safe to call by hand or twice over: each row is claimed by its own status
- * change, so a second caller finds nothing left to do.
+ * safe to call by hand or twice over: rows are claimed as they are read, so a
+ * second caller finds nothing left to do.
  */
 function authorised(req: Request): boolean {
   const expected = process.env.INTERNAL_SECRET || process.env.SESSION_SECRET || "";
