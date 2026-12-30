@@ -120,3 +120,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ab-ribbon-lights::before { opacity: 0.3; }
 }
+
+/* New Year fireworks and pop-in (components/store/new-year.tsx) */
+@keyframes ny-spark {
+  0% { transform: rotate(var(--a)) translateX(0) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateX(90px) scale(0.3); opacity: 0; }
+}
+.ny-spark { animation: ny-spark 1.6s cubic-bezier(.15,.7,.3,1) infinite both; box-shadow: 0 0 6px currentColor; }
+@keyframes ny-pop { from { transform: translateY(40px) scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+.ny-pop { animation: ny-pop .5s cubic-bezier(.2,.9,.3,1.2) both; }
+@media (prefers-reduced-motion: reduce) {
+  .ny-spark { animation: none; transform: rotate(var(--a)) translateX(60px); opacity: .7; }
+  .ny-pop { animation: none; }
+}

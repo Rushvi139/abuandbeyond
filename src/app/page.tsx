@@ -7,6 +7,8 @@ import { RememberSource } from "@/components/store/remember-source";
 import { jsonLd, restaurantJsonLd } from "@/lib/seo";
 import { socialLinks } from "@/lib/social";
 import { ReviewLinks } from "@/components/store/review-links";
+import { NewYearBar, NewYearPopup } from "@/components/store/new-year";
+import { festivalPhase } from "@/lib/festival";
 
 export const dynamic = "force-dynamic";
 // Set here, not in the layout: a canonical in the layout would be inherited
@@ -26,12 +28,15 @@ export default async function Home() {
   if (!categories || categories.length === 0) return <>{schema}<ComingSoon /></>;
   const { ribbons, cards } = splitBanners(banners);
   const social = await socialLinks();
+  // New Year: the festival pop-up takes the welcome card's place while it's on.
+  const festival = festivalPhase(Date.now());
 
   return (
     <>
       {schema}
       <RememberSource />
-      <Welcome />
+      {festival ? <NewYearPopup initial={festival} brand={{ name: "Abu & Beyond", logoDir: "/brand" }} /> : <Welcome />}
+      <NewYearBar initial={festival} />
       <TopRibbon ribbons={ribbons} />
       <MenuScreen categories={categories} closingLabel={null} banners={cards} footer={<ReviewLinks social={social} />} />
     </>
