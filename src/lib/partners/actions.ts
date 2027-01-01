@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PAID_FROM } from "@/lib/admin/paid-from";
+import { PAID_FROM, PAID_FROM_MODE } from "@/lib/admin/paid-from";
+import { commissionMonthDetail } from "@/lib/partners/commission";
 
 const MANAGERS = ["owner", "manager"] as const;
 const Id = z.string().uuid();
@@ -90,5 +91,68 @@ export async function rotatePartnerLink(propertyId: string): Promise<{ error?: s
   await assertRole([...MANAGERS]);
   await db()`update properties set view_token = replace(gen_random_uuid()::text, '-', '') where id = ${Id.parse(propertyId)}`;
   refresh(propertyId);
+  return {};
+}
+
+/** The partner's commission rate, as a % of the full order total. Unpaid months use the new rate. */
+export async function setPartnerCommission(input: { id: string; pct: number }): Promise<{ error?: string }> {
+  await assertRole([...MANAGERS]);
+  const p = z.object({ id: Id, pct: z.number().min(0).max(50) }).safeParse(input);
+  if (!p.success) return { error: "Commission must be between 0% and 50%." };
+  await db()`update properties set commission_pct = ${Math.round(p.data.pct * 100) / 100} where id = ${p.data.id}`;
+  refresh(p.data.id);
+  return {};
+}
+
+/**
+ * A month's commission paid to the partner. Recorded twice in one go: as the
+ * payout (so the month is locked at this rate and amount) and as a spend entry
+ * under "Partner commission", so Accounts shows the money leaving.
+ */
+export async function markCommissionPaid(input: { propertyId: string; month: string; paidOn: string; paidFrom: string; reference?: string }): Promise<{ error?: string }> {
+  const staff = await assertRole([...MANAGERS]);
+  const p = z
+    .object({ propertyId: Id, month: z.string().regex(/^\d{4}-\d{2}$/), paidOn: z.string().date(), paidFrom: z.enum(PAID_FROM), reference: z.string().trim().max(80).optional() })
+    .safeParse(input);
+  if (!p.success) return { error: "Say when it was paid and from which account." };
+  const thisMonth = today().slice(0, 7);
+  if (p.data.month >= thisMonth) return { error: "This month isn't over yet — pay it out once it ends." };
+  const d = await commissionMonthDetail(p.data.propertyId, p.data.month);
+  if (!d || d.orders.length === 0) return { error: "No orders that month." };
+  if (d.payout) return { error: "That month is already paid out." };
+  if (d.commissionPaise <= 0) return { error: "No commission for that month — set the partner's rate first." };
+  const label = new Date(`${p.data.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  try {
+    await db().begin(async (tx) => {
+      const [e] = await tx<{ id: string }[]>`
+        insert into expenses (category_id, spent_on, description, amount_paise, mode, paid_from, reference, created_by, note)
+        values ('commission', ${p.data.paidOn}, ${`Commission ${d.ratePct}% · ${d.partner.name} · ${label}`}, ${d.commissionPaise},
+          ${PAID_FROM_MODE[p.data.paidFrom]}, ${p.data.paidFrom}, ${p.data.reference || null}, ${staff.id}, ${`${d.orders.length} orders, ₹${(d.orderPaise / 100).toLocaleString("en-IN")}`})
+        returning id`;
+      await tx`insert into partner_commission_payouts (property_id, month, rate_pct, order_count, order_paise, amount_paise, paid_on, paid_from, reference, expense_id, created_by)
+        values (${p.data.propertyId}, ${`${p.data.month}-01`}, ${d.ratePct}, ${d.orders.length}, ${d.orderPaise}, ${d.commissionPaise},
+          ${p.data.paidOn}, ${p.data.paidFrom}, ${p.data.reference || null}, ${e.id}, ${staff.id})`;
+    });
+  } catch (e) {
+    if (e instanceof Error && /duplicate key/.test(e.message)) return { error: "That month is already paid out." };
+    throw e;
+  }
+  refresh(p.data.propertyId);
+  revalidatePath("/admin/accounts");
+  return {};
+}
+
+/** A payout marked by mistake: the month opens again and its spend entry goes. Owner only. */
+export async function unmarkCommissionPaid(input: { propertyId: string; month: string }): Promise<{ error?: string }> {
+  await assertRole(["owner"]);
+  const p = z.object({ propertyId: Id, month: z.string().regex(/^\d{4}-\d{2}$/) }).safeParse(input);
+  if (!p.success) return { error: "Unknown month." };
+  await db().begin(async (tx) => {
+    const [x] = await tx<{ expenseId: string | null }[]>`
+      delete from partner_commission_payouts where property_id = ${p.data.propertyId} and month = ${`${p.data.month}-01`} returning expense_id as "expenseId"`;
+    if (x?.expenseId) await tx`delete from expenses where id = ${x.expenseId}`;
+  });
+  refresh(p.data.propertyId);
+  revalidatePath("/admin/accounts");
   return {};
 }

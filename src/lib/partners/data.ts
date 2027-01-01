@@ -25,6 +25,8 @@ export type PartnerRow = {
   active: boolean;
   billing: "guest" | "credit";
   creditDays: number;
+  /** Commission to the partner, % of the full order total. */
+  commissionPct: number;
   viewToken: string;
   orders: number;
   unbilledPaise: number;
@@ -48,6 +50,8 @@ export type PartnerOrder = {
   items: string | null;
   totalPaise: number;
   statementNumber: string | null;
+  /** On the partner's account (credit) rather than paid by the guest. */
+  onAccount: boolean;
 };
 
 export type Statement = {
@@ -67,7 +71,7 @@ export type Statement = {
 
 const orderCols = (sql: ReturnType<typeof db>) => sql`
   o.id, o.order_number as number, o.order_code as code, o.created_at as at, o.status, c.name as guest,
-  o.room_or_landmark as room, o.total_paise::bigint as "totalPaise", s.number as "statementNumber",
+  o.room_or_landmark as room, o.total_paise::bigint as "totalPaise", s.number as "statementNumber", (o.payment_mode = 'credit') as "onAccount",
   (select string_agg(oi.quantity || '× ' || oi.name_snapshot, ', ' order by oi.name_snapshot) from order_items oi where oi.order_id = o.id) as items`;
 
 export async function partnerById(id: string) {
@@ -86,7 +90,7 @@ function listPartnersSql() {
   const sql = db();
   return sql`
     select p.id, p.slug, p.name, p.kind, p.contact_person as "contactPerson", p.phone, p.address, p.notes, p.active,
-      p.billing, p.credit_days as "creditDays", p.view_token as "viewToken",
+      p.billing, p.credit_days as "creditDays", p.commission_pct::float as "commissionPct", p.view_token as "viewToken",
       (select count(*) from orders o where o.property_id = p.id and o.status <> all(${LIVE}))::int as orders,
       (select coalesce(sum(o.total_paise), 0) from orders o where o.property_id = p.id and o.payment_mode = 'credit'
          and o.statement_id is null and o.status <> all(${LIVE}))::bigint as "unbilledPaise",

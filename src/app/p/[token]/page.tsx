@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { partnerByToken, partnerOrders, partnerStatements } from "@/lib/partners/data";
 import { formatINR } from "@/lib/pricing";
+import { commissionMonths } from "@/lib/partners/commission";
+import { monthLabel } from "@/lib/partners/commission-pdf";
 
 export const dynamic = "force-dynamic";
 // A private page: kept out of search results and link previews.
@@ -20,7 +22,7 @@ export default async function PartnerView({ params }: { params: Promise<{ token:
   const { token } = await params;
   const p = await partnerByToken(token);
   if (!p) notFound();
-  const [orders, statements] = await Promise.all([partnerOrders(p.id, 150), partnerStatements(p.id)]);
+  const [orders, statements, months] = await Promise.all([partnerOrders(p.id, 150), partnerStatements(p.id), commissionMonths(p.id)]);
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const owed = Number(p.outstandingPaise) + Number(p.unbilledPaise);
 
@@ -60,6 +62,23 @@ export default async function PartnerView({ params }: { params: Promise<{ token:
           </ul>
         )}
       </section>
+
+      {months.length > 0 && (
+        <section className="rounded-2xl bg-surface p-4">
+          <h2 className="font-display text-[18px] uppercase">Monthly statement{p.commissionPct > 0 ? " & your commission" : ""}</h2>
+          <ul className="mt-2 flex flex-col">
+            {months.map((m) => (
+              <li key={m.month} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5 text-sm last:border-0">
+                <b>{monthLabel(m.month.slice(0, 7))}</b>
+                <span className="text-muted">{m.orders} orders · {formatINR(m.orderPaise)}</span>
+                {m.commissionPaise > 0 && <span className="font-semibold">Commission {formatINR(m.commissionPaise)}</span>}
+                {m.payout ? <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">Paid {day(m.payout.paidOn)}</span> : !m.finished ? <span className="text-[11px] text-muted">this month, so far</span> : null}
+                <a href={`/p/${token}/m/${m.month.slice(0, 7)}/pdf`} className="ml-auto h-8 rounded-lg bg-paper px-3 text-xs font-semibold leading-8">PDF</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="overflow-x-auto rounded-2xl bg-surface">
         <h2 className="px-4 pt-4 font-display text-[18px] uppercase">Orders</h2>

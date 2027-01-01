@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createStatement, markStatementPaid, rotatePartnerLink, setPartnerBilling, unmarkStatementPaid } from "@/lib/partners/actions";
+import { createStatement, markCommissionPaid, markStatementPaid, rotatePartnerLink, setPartnerBilling, setPartnerCommission, unmarkCommissionPaid, unmarkStatementPaid } from "@/lib/partners/actions";
 import { PAID_FROM, PAID_FROM_LABEL } from "@/lib/admin/paid-from";
 
 const inp = "h-10 rounded-xl border border-line bg-paper px-3 text-sm";
@@ -155,6 +155,71 @@ export function PartnerLink({ url, propertyId }: { url: string; propertyId: stri
           {pending ? "Making a new one…" : "New link (old one stops)"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The partner's commission rate: % of the full order total, on guest and on-account orders. */
+export function CommissionForm({ id, pct }: { id: string; pct: number }) {
+  const [v, setV] = useState(String(pct || ""));
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex items-center gap-2 text-sm">
+        Commission
+        <input type="number" min={0} max={50} step={0.5} value={v} onChange={(e) => { setV(e.target.value); setSaved(false); }} placeholder="0" className={`${inp} w-24 text-right`} />
+        % of every order total
+      </label>
+      <p className="text-[12px] text-muted">Counted on guest QR orders and on-account orders (GST and delivery included), and paid to the partner separately each month. A new rate applies to every month not yet paid out.</p>
+      <Err msg={err} />
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => start(async () => {
+          setErr(null);
+          const r = await setPartnerCommission({ id, pct: Number(v) || 0 });
+          if (r.error) setErr(r.error); else setSaved(true);
+        })}
+        className={btn}
+      >
+        {pending ? "Saving…" : saved ? "Saved" : "Save commission"}
+      </button>
+    </div>
+  );
+}
+
+/** Pay out one finished month's commission, or (owner) undo a payout marked by mistake. */
+export function CommissionPayout({ propertyId, month, amountLabel, paid, finished, isOwner }: { propertyId: string; month: string; amountLabel: string; paid: boolean; finished: boolean; isOwner: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(today());
+  const [from, setFrom] = useState<string>("saraspur");
+  const [ref, setRef] = useState("");
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  if (paid)
+    return isOwner ? (
+      <button type="button" disabled={pending} onClick={() => { if (confirm("Undo this payout? Its spend entry is removed too.")) start(async () => { await unmarkCommissionPaid({ propertyId, month }); router.refresh(); }); }}
+        className="h-8 rounded-lg px-2 text-xs font-semibold text-muted hover:bg-paper">Undo</button>
+    ) : null;
+  if (!finished) return <span className="text-[11px] text-muted">month running</span>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="h-8 rounded-lg bg-ink px-3 text-xs font-semibold text-reversed">Mark {amountLabel} paid</button>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <input type="date" value={on} onChange={(e) => setOn(e.target.value)} className={`${inp} h-8`} />
+      <select value={from} onChange={(e) => setFrom(e.target.value)} className={`${inp} h-8`}>
+        {PAID_FROM.map((f) => <option key={f} value={f}>{PAID_FROM_LABEL[f]}</option>)}
+      </select>
+      <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="UPI / bank ref" className={`${inp} h-8 w-32`} />
+      <button type="button" disabled={pending} onClick={() => start(async () => {
+        setErr(null);
+        const r = await markCommissionPaid({ propertyId, month, paidOn: on, paidFrom: from, reference: ref });
+        if (r.error) setErr(r.error); else { setOpen(false); router.refresh(); }
+      })} className="h-8 rounded-lg bg-ink px-3 text-xs font-semibold text-reversed disabled:opacity-50">{pending ? "…" : "Save"}</button>
+      <button type="button" onClick={() => setOpen(false)} className="h-8 px-1 text-xs text-muted">Cancel</button>
+      <Err msg={err} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { PropertyForm, PropertyToggle } from "@/components/admin/property-form";
 import { requireRole } from "@/lib/auth";
 import { listPartners } from "@/lib/partners/data";
+import { commissionOwed } from "@/lib/partners/commission";
 import { formatINR } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ export const metadata = { title: "Partners — Abu & Beyond" };
  */
 export default async function PartnersPage() {
   await requireRole(["owner", "manager"], "/admin/partners");
-  const rows = await listPartners();
+  const [rows, owedCom] = await Promise.all([listPartners(), commissionOwed()]);
+  const comTotal = [...owedCom.values()].reduce((a, b) => a + b, 0);
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
   const qrs = Object.fromEntries(
     await Promise.all(rows.map(async (p) => [p.id, await QRCode.toDataURL(`${site}/?src=${p.slug}`, { width: 480, margin: 2, color: { dark: "#141414", light: "#FFFFFF" } })])),
@@ -29,7 +31,10 @@ export default async function PartnersPage() {
           <h1 className="font-display text-[32px] uppercase leading-none">Partners</h1>
           <p className="mt-1 text-sm text-muted">Hotels and businesses with their own QR. On credit, their orders go on account and you bill them in bulk.</p>
         </div>
-        {owed > 0 && <p className="rounded-xl bg-acid/40 px-3 py-2 text-sm">Partners owe <b>{formatINR(owed)}</b> in all</p>}
+        <div className="flex flex-wrap gap-2">
+          {owed > 0 && <p className="rounded-xl bg-acid/40 px-3 py-2 text-sm">Partners owe <b>{formatINR(owed)}</b> in all</p>}
+          {comTotal > 0 && <p className="rounded-xl bg-clay/20 px-3 py-2 text-sm">Commission to pay partners <b>{formatINR(comTotal)}</b></p>}
+        </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-1">
@@ -56,6 +61,7 @@ export default async function PartnersPage() {
                   <span><b>{p.orders}</b> orders</span>
                   {p.billing === "credit" && <span>Unbilled <b>{formatINR(Number(p.unbilledPaise))}</b></span>}
                   {Number(p.outstandingPaise) > 0 && <span>On statements, unpaid <b>{formatINR(Number(p.outstandingPaise))}</b></span>}
+                  {p.commissionPct > 0 && <span>Commission <b>{p.commissionPct}%</b>{owedCom.get(p.id) ? <> · to pay <b>{formatINR(owedCom.get(p.id)!)}</b></> : null}</span>}
                 </div>
                 <div className="mt-1 flex flex-wrap gap-2">
                   <Link href={`/admin/partners/${p.id}`} className="h-8 rounded-lg bg-ink px-3 text-xs font-semibold leading-8 text-reversed">Open</Link>

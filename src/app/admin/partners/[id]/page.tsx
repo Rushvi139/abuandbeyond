@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
-import { BillingForm, CreateStatement, MarkPaid, PartnerLink } from "@/components/admin/partner-controls";
+import { BillingForm, CommissionForm, CommissionPayout, CreateStatement, MarkPaid, PartnerLink } from "@/components/admin/partner-controls";
+import { WaButton } from "@/components/admin/bill-actions";
+import { commissionMonths } from "@/lib/partners/commission";
+import { monthLabel } from "@/lib/partners/commission-pdf";
+import { tenDigits } from "@/lib/customers/offer";
+import { SITE_URL } from "@/lib/seo";
 import { requireRole } from "@/lib/auth";
 import { partnerById, partnerOrders, partnerStatements } from "@/lib/partners/data";
 import { PAID_FROM_LABEL, isPaidFrom } from "@/lib/admin/paid-from";
@@ -18,7 +23,9 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const p = await partnerById(id);
   if (!p) notFound();
-  const [orders, statements] = await Promise.all([partnerOrders(id), partnerStatements(id)]);
+  const [orders, statements, months] = await Promise.all([partnerOrders(id), partnerStatements(id), commissionMonths(id)]);
+  const owedCommission = months.filter((m) => m.finished && !m.payout).reduce((s, m) => s + m.commissionPaise, 0);
+  const mobile = tenDigits(p.phone);
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
   const orderLink = `${site}/?src=${p.slug}`;
   const qr = await QRCode.toDataURL(orderLink, { width: 640, margin: 2, color: { dark: "#141414", light: "#FFFFFF" } });
@@ -32,11 +39,12 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
         <p className="mt-1 text-sm text-muted">{[p.contactPerson, p.phone, p.address].filter(Boolean).join(" · ") || "No contact details yet"}</p>
       </div>
 
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2 md:grid-cols-5">
         <Stat label="Orders" value={String(p.orders)} />
         <Stat label="Unbilled" value={formatINR(Number(p.unbilledPaise))} sub={`${p.unbilledOrders} orders`} />
         <Stat label="On statements, unpaid" value={formatINR(Number(p.outstandingPaise))} tone={p.overdue ? "alert" : ""} sub={p.overdue ? `${p.overdue} overdue` : undefined} />
         <Stat label="Billing" value={p.billing === "credit" ? "Credit" : "Guests pay"} sub={p.billing === "credit" ? `${p.creditDays} days to pay` : undefined} />
+        <Stat label="Commission to pay" value={formatINR(owedCommission)} sub={p.commissionPct ? `${p.commissionPct}% of order total` : "no rate set"} tone={owedCommission > 0 ? "alert" : ""} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -50,6 +58,9 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
         <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
           <h2 className="font-display text-[18px] uppercase">Billing</h2>
           <BillingForm id={p.id} billing={p.billing} creditDays={p.creditDays} />
+          <div className="border-t border-line pt-3">
+            <CommissionForm id={p.id} pct={p.commissionPct} />
+          </div>
         </section>
         <section className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
           <h2 className="font-display text-[18px] uppercase">Partner&apos;s own page</h2>
@@ -57,6 +68,50 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           <PartnerLink url={`${site}/p/${p.viewToken}`} propertyId={p.id} />
         </section>
       </div>
+
+      <section className="overflow-x-auto rounded-2xl bg-surface p-4">
+        <h2 className="font-display text-[18px] uppercase">Monthly statement & commission</h2>
+        <p className="mb-2 text-[12px] text-muted">Every order from {p.name} each month, with the commission on each. Download the PDF or send it on WhatsApp; mark the commission paid once you&apos;ve paid them (it goes into Accounts as a Partner commission spend).</p>
+        {months.length === 0 ? (
+          <p className="text-sm text-muted">No orders yet.</p>
+        ) : (
+          <table className="w-full min-w-[760px] text-sm tabular-nums">
+            <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
+              <tr><th className="py-2">Month</th><th className="py-2 text-right">Orders</th><th className="py-2 text-right">Order value</th><th className="py-2 text-right">Rate</th><th className="py-2 text-right">Commission</th><th className="px-3 py-2">Status</th><th className="py-2"></th></tr>
+            </thead>
+            <tbody>
+              {months.map((m) => {
+                const ym = m.month.slice(0, 7);
+                const pdf = `/p/${p.viewToken}/m/${ym}/pdf`;
+                const msg = `Namaste${p.contactPerson ? " " + p.contactPerson.split(" ")[0] : ""} 🙏\n\n${p.name} × Abu & Beyond — ${monthLabel(ym)}\n${m.orders} orders · ₹${(m.orderPaise / 100).toLocaleString("en-IN")}\nYour commission (${m.ratePct}%): *₹${(m.commissionPaise / 100).toLocaleString("en-IN")}*${m.payout ? " — paid, thank you!" : ""}\n\nMonthly statement (PDF): ${SITE_URL}${pdf}\nAll your orders: ${SITE_URL}/p/${p.viewToken}`;
+                return (
+                  <tr key={m.month} className="border-t border-line">
+                    <td className="py-2 font-semibold">{monthLabel(ym)}</td>
+                    <td className="py-2 text-right">{m.orders}<span className="block text-[11px] text-muted">{m.guestOrders} guest · {m.accountOrders} account</span></td>
+                    <td className="py-2 text-right">{formatINR(m.orderPaise)}</td>
+                    <td className="py-2 text-right">{m.ratePct}%</td>
+                    <td className="py-2 text-right font-bold">{formatINR(m.commissionPaise)}</td>
+                    <td className="px-3 py-2">
+                      {m.payout ? (
+                        <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">Paid {day(m.payout.paidOn)}{isPaidFrom(m.payout.paidFrom) ? ` · ${PAID_FROM_LABEL[m.payout.paidFrom]}` : ""}</span>
+                      ) : m.finished && m.commissionPaise > 0 ? (
+                        <span className="rounded-full bg-acid px-2 py-0.5 text-[11px] font-bold">To pay</span>
+                      ) : null}
+                    </td>
+                    <td className="py-2">
+                      <span className="flex flex-wrap items-center justify-end gap-1.5">
+                        <a href={pdf} className="inline-flex h-8 items-center rounded-lg bg-paper px-2.5 text-[12px] font-semibold">PDF</a>
+                        {mobile && <WaButton mobile={mobile} message={msg} />}
+                        {m.commissionPaise > 0 && <CommissionPayout propertyId={p.id} month={ym} amountLabel={formatINR(m.commissionPaise)} paid={!!m.payout} finished={m.finished} isOwner={staff.role === "owner"} />}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       {p.billing === "credit" && (
         <section className="rounded-2xl bg-surface p-4">
@@ -101,7 +156,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
                 <td className="whitespace-nowrap px-2 py-2 text-muted">{when(o.at)}</td>
                 <td className="px-2 py-2">{[o.room, o.guest].filter(Boolean).join(" · ") || "—"}</td>
                 <td className="px-2 py-2 text-muted">{o.items}</td>
-                <td className="px-2 py-2">{o.statementNumber ?? (p.billing === "credit" ? <span className="text-muted">unbilled</span> : "—")}</td>
+                <td className="px-2 py-2">{o.statementNumber ?? (o.onAccount ? <span className="text-muted">unbilled</span> : <span className="text-muted">guest paid</span>)}</td>
                 <td className="px-4 py-2 text-right font-semibold">{formatINR(Number(o.totalPaise))}</td>
               </tr>
             ))}
