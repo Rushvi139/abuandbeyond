@@ -13,6 +13,8 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- 1 Jan 2027 — Pending collections, bills, WhatsApp, hotel orders (0046). Customers → "Pending collections · ₹X": guests with cash not collected + pay-later tabs, hotels on account (one definition in lib/collections.ts; cash figure = Accounts "To collect now"). Bill link /b/<signed token> per customer (everything owed) or per order, no login, no GSTIN; Download PDF (/b/<token>/pdf, pdf-lib, amounts in "Rs"); Pay now goes through PayU and is settled only by our verify_payment (dues_payments.scope all/order → marks the orders collected with a payments row, return to the bill). WhatsApp button opens WhatsApp Web with the bill summary and link. New Order (admin + kitchen): "On hotel account (B2B)" + hotel picker → payment_mode credit, property_id set, shows on the partner's page and next statement.
+
 - 1 Jan 2027 — Stay directory outreach (0045): tick stays (or select all with a mobile number, filter by zone / not messaged this week), write one message with {name}, then a queue opens each chat in WhatsApp Web (wa.me on phones) with it typed in; staff press Send, "Sent — next" logs it in stay_outreach and the stay shows "Messaged <date> · <campaign>". Per-row WhatsApp button, "No msgs" flag for hotels that ask us to stop, Download list (CSV). No bulk auto-send: it would get the number banned.
 
 - 17 Nov (one spend form): vendor bills and expenses merged into **Add spend**

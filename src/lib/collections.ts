@@ -27,16 +27,19 @@ export type PendingGuest = {
   tabPaise: number;
   totalPaise: number;
   oldest: string;
+  /** The open orders, oldest first, for the WhatsApp summary. */
+  list: { number: number; createdAt: string; total: number }[];
 };
 
 export async function pendingGuests(): Promise<PendingGuest[]> {
   const sql = db();
   const rows = await sql<PendingGuest[]>`
     select c.id, c.name, c.phone, count(*)::int as orders,
-      coalesce(sum(o.total_paise) filter (where ${sql.unsafe(CASH_OPEN.replace(/(payment_mode|collected_at|is_demo|status)/g, "o.$1"))}), 0)::bigint as "cashPaise",
+      coalesce(sum(o.total_paise) filter (where ${sql.unsafe(CASH_OPEN.replace(/\b(payment_mode|collected_at|is_demo|status)\b/g, "o.$1"))}), 0)::bigint as "cashPaise",
       coalesce(sum(o.total_paise) filter (where o.payment_mode = 'pay_later'), 0)::bigint as "tabPaise",
       sum(o.total_paise)::bigint as "totalPaise",
-      min(o.created_at) as oldest
+      min(o.created_at) as oldest,
+      json_agg(json_build_object('number', o.order_number, 'createdAt', o.created_at, 'total', o.total_paise::int) order by o.created_at) as list
     from orders o join customers c on c.id = o.customer_id
     where ${sql.unsafe(GUEST_OPEN.replace(/\b(payment_mode|collected_at|is_demo|status)\b/g, "o.$1"))}
     group by c.id
@@ -79,7 +82,7 @@ export async function openOrdersOf(customerId: string) {
     select o.id, o.order_number as number, o.order_code as code, o.created_at as "createdAt", o.payment_mode as mode, o.status::text as status,
       o.total_paise::bigint as total, o.gst_paise::bigint as gst, o.delivery_fee_paise::bigint as delivery, o.discount_paise::bigint as discount,
       o.subtotal_paise::bigint as subtotal,
-      coalesce((select json_agg(json_build_object('name', i.name_snapshot, 'qty', i.quantity, 'line', i.line_total_paise) order by i.created_at)
+      coalesce((select json_agg(json_build_object('name', i.name_snapshot, 'qty', i.quantity, 'line', i.line_total_paise) order by i.name_snapshot)
         from order_items i where i.order_id = o.id), '[]') as items
     from orders o
     where o.customer_id = ${customerId} and ${sql.unsafe(GUEST_OPEN)}

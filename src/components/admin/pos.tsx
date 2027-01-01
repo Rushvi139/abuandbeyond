@@ -28,7 +28,8 @@ type Line = {
 };
 
 type Kind = "delivery" | "pickup";
-type Pay = "cash" | "upi" | "collect" | "complimentary" | "pay_later";
+type Pay = "cash" | "upi" | "collect" | "complimentary" | "pay_later" | "account";
+export type PosPartner = { id: string; name: string };
 type Stay = "hotel" | "villa" | "homestay" | "home";
 
 const unitPrice = (l: Pick<Line, "item" | "optionIds" | "addonIds">) => {
@@ -43,7 +44,8 @@ const extras = (l: Line) =>
     ...l.item.addons.filter((a) => l.addonIds.includes(a.id)).map((a) => "+ " + a.name),
   ].join(" · ");
 
-export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeePaise: number }) {
+export function Pos({ menu, deliveryFeePaise, partners = [] }: { menu: Category[]; deliveryFeePaise: number; partners?: PosPartner[] }) {
+  const [partnerId, setPartnerId] = useState("");
   const [cat, setCat] = useState<string>("all");
   const [q, setQ] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
@@ -139,6 +141,7 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
         stayId,
         roomOrLandmark: room,
         payment: kind === "pickup" && pay === "collect" ? "cash" : pay,
+        partnerId: pay === "account" ? partnerId : "",
         compReason,
         kitchenNote,
       });
@@ -156,6 +159,7 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
       setKitchenNote("");
       setPay("cash");
       setCompReason("");
+      setPartnerId("");
       setGuest(null);
     });
   }
@@ -393,17 +397,38 @@ export function Pos({ menu, deliveryFeePaise }: { menu: Category[]; deliveryFeeP
             <button type="button" onClick={() => setPay("upi")} className={chip(pay === "upi")}>UPI paid</button>
             {kind === "delivery" && <button type="button" onClick={() => setPay("collect")} className={chip(pay === "collect")}>Collect at door</button>}
             <button type="button" onClick={() => setPay("complimentary")} className={chip(pay === "complimentary")}>Complimentary</button>
+            {partners.length > 0 && (
+              <button type="button" onClick={() => { setPay("account"); setKind("delivery"); }} className={`${chip(pay === "account")} col-span-2`}>
+                On hotel account (B2B)
+              </button>
+            )}
             {guest?.payLater && (
               <button type="button" onClick={() => setPay("pay_later")} className={`${chip(pay === "pay_later")} col-span-2`}>
                 Pay later · {formatINR(guest.duesPaise)} of {formatINR(guest.limitPaise)} used
               </button>
             )}
           </div>
+          {pay === "account" && (
+            <select
+              value={partnerId}
+              onChange={(e) => {
+                setPartnerId(e.target.value);
+                const p = partners.find((x) => x.id === e.target.value);
+                if (p) { setStay("hotel"); setPropertyName(p.name); setStayId(""); }
+              }}
+              className={`${input} mt-1.5`}
+            >
+              <option value="">Which hotel?</option>
+              {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
           {pay === "complimentary" && (
             <input value={compReason} onChange={(e) => setCompReason(e.target.value)} placeholder="Who is it for, and why? (needed)" className={`${input} mt-1.5`} />
           )}
           <p className="mt-1.5 text-[12px] text-muted">
-            {pay === "pay_later"
+            {pay === "account"
+              ? "Billed to the hotel: it goes on their account, their QR page and their next statement. Nothing to collect at the door."
+              : pay === "pay_later"
               ? "On the guest's tab. It's refused if this order takes them over their limit."
               : pay === "collect"
               ? "The rider collects it; it shows as To collect until they mark it."

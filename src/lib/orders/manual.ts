@@ -39,7 +39,9 @@ const Manual = z
     propertyName: z.string().trim().max(120).optional().default(""),
     stayId: z.string().uuid().optional().or(z.literal("")),
     roomOrLandmark: z.string().trim().max(120).optional().default(""),
-    payment: z.enum(["cash", "upi", "collect", "complimentary", "pay_later"]),
+    payment: z.enum(["cash", "upi", "collect", "complimentary", "pay_later", "account"]),
+    /** With payment "account": the hotel (credit partner) the order is billed to. */
+    partnerId: z.string().uuid().optional().or(z.literal("")),
     /** Why it's free. Required for a complimentary order. */
     compReason: z.string().trim().max(200).optional().default(""),
     kitchenNote: z.string().trim().max(200).optional().default(""),
@@ -48,6 +50,7 @@ const Manual = z
     if (d.kind === "delivery" && !d.phone) ctx.addIssue({ code: "custom", path: ["phone"], message: "A delivery needs the guest's number, for the rider." });
     if (d.kind === "delivery" && !d.propertyName && !d.roomOrLandmark) ctx.addIssue({ code: "custom", path: ["propertyName"], message: "Where is it going? Add the hotel or a landmark." });
     if (d.payment === "complimentary" && d.compReason.length < 3) ctx.addIssue({ code: "custom", path: ["compReason"], message: "Say who it's for and why it's complimentary." });
+    if (d.payment === "account" && !d.partnerId) ctx.addIssue({ code: "custom", path: ["partnerId"], message: "Pick the hotel this goes on." });
     if (d.kind === "pickup" && d.payment === "collect") ctx.addIssue({ code: "custom", path: ["payment"], message: "A pickup is paid at the counter: cash or UPI." });
   });
 
@@ -83,7 +86,7 @@ export async function createManualOrder(raw: ManualOrderInput): Promise<{ error?
         payLater: d.payment === "pay_later",
         lines: d.lines.map((l) => ({ ...l, note: l.note ?? "" })),
       } as Parameters<typeof createOrder>[0],
-      { source: "manual", createdBy: staff.id, noDeliveryFee: d.kind === "pickup" },
+      { source: "manual", createdBy: staff.id, noDeliveryFee: d.kind === "pickup", accountPropertyId: d.payment === "account" ? d.partnerId || null : null },
     );
 
     const sql = db();

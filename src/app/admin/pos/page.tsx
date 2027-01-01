@@ -13,9 +13,10 @@ export const metadata = { title: "New order — Abu & Beyond" };
  */
 export default async function PosPage() {
   await requireRole(["owner", "manager"], "/admin/pos");
-  const [menu, fee] = await Promise.all([
+  const [menu, fee, partners] = await Promise.all([
     getMenu(),
     db()<{ value: number }[]>`select value from settings where key = 'delivery_fee_paise'`,
+    db()<{ id: string; name: string }[]>`select id, name from properties where active and billing = 'credit' order by name`,
   ]);
   return (
     <div className="flex flex-col gap-3">
@@ -26,7 +27,7 @@ export default async function PosPage() {
         </div>
         <Link href="/admin" className="h-10 rounded-xl border-[1.5px] border-ink px-3 text-sm font-semibold leading-10">← Today</Link>
       </div>
-      <Pos menu={menu} deliveryFeePaise={Number(fee[0]?.value) || 0} />
+      <Pos menu={menu} deliveryFeePaise={Number(fee[0]?.value) || 0} partners={partners} />
     </div>
   );
 }

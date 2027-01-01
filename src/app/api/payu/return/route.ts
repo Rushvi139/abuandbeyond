@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { verifyResponseHash, type PayuResponse } from "@/lib/payments/payu";
 import { settleOrder, site } from "@/lib/payments/payu-flow";
-import { isDuesTxn, settleDues } from "@/lib/payments/dues-flow";
+import { duesReturnPath, isDuesTxn, settleDues } from "@/lib/payments/dues-flow";
 
 export const runtime = "nodejs";
 
@@ -35,7 +35,8 @@ export async function POST(req: Request) {
     } catch (e) {
       console.error("[payu return] dues settle failed", e);
     }
-    return NextResponse.redirect(`${origin}/account?dues=${result}`, 303);
+    const back = await duesReturnPath(txnid);
+    return NextResponse.redirect(`${origin}${back}?${back === "/account" ? "dues" : "paid"}=${result}`, 303);
   }
   if (!a) return NextResponse.redirect(`${origin}/`, 303);
 

@@ -108,7 +108,7 @@ type OptRow = { id: string; name: string; price_delta_paise: number; group_name:
 type AddonRow = { id: string; name: string; price_paise: number; menu_item_id: string };
 
 /** Prices the cart from the database and creates customer + order (pending_payment). */
-export async function createOrder(input: CheckoutInput, opts: { source?: string; createdBy?: string | null; noDeliveryFee?: boolean; guestId?: string | null } = {}) {
+export async function createOrder(input: CheckoutInput, opts: { source?: string; createdBy?: string | null; noDeliveryFee?: boolean; guestId?: string | null; accountPropertyId?: string | null } = {}) {
   const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
   const sql = db();
   const items = await sql<ItemRow[]>`select id, name, station_id, cuisine, is_veg, price_paise, available, active from menu_items where id in ${sql(itemIds)}`;
@@ -230,14 +230,20 @@ export async function createOrder(input: CheckoutInput, opts: { source?: string;
     }
     const gst = gstOn(subtotal - discount);
     const total = subtotal - discount + gst + deliveryFee;
-    const [property] = input.sourceRef
-      ? await tx<{ id: string; name: string; billing: string }[]>`select id, name, billing from properties where slug = ${input.sourceRef} and active`
-      : [];
+    // Staff taking a hotel's order in New Order pick the partner themselves
+    // (opts.accountPropertyId, set only by the staff action); guests reach one
+    // through its link (sourceRef).
+    const [property] = opts.accountPropertyId
+      ? await tx<{ id: string; name: string; billing: string }[]>`select id, name, billing from properties where id = ${opts.accountPropertyId} and active`
+      : input.sourceRef
+        ? await tx<{ id: string; name: string; billing: string }[]>`select id, name, billing from properties where slug = ${input.sourceRef} and active`
+        : [];
+    if (opts.accountPropertyId && property?.billing !== "credit") throw new Error("That partner isn't on monthly billing. Switch it to credit in Partners first.");
     // A partner on credit pays for every order from its link. Decided here
     // from the partner's own setting, never from the browser; the room number
     // is what lets the partner check each order against a guest.
-    const onAccount = property?.billing === "credit" && (opts.source ?? "web") === "web" ? property : null;
-    if (onAccount && !input.roomOrLandmark?.trim()) throw new Error(`Add your room number — this order goes on ${onAccount.name}'s account.`);
+    const onAccount = property?.billing === "credit" && ((opts.source ?? "web") === "web" || opts.accountPropertyId) ? property : null;
+    if (onAccount && !opts.accountPropertyId && !input.roomOrLandmark?.trim()) throw new Error(`Add your room number — this order goes on ${onAccount.name}'s account.`);
     if (input.payLater && !onAccount) {
       if (!theirs || !customer.payLater) throw new Error("Pay later isn't on for this number.");
       const [d] = await tx<{ n: number }[]>`select coalesce(sum(total_paise), 0)::bigint as n from orders where customer_id = ${customer.id} and ${tx.unsafe(OPEN_DUES)}`;

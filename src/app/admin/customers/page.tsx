@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/pricing";
+import { GUEST_OPEN, HOTEL_OPEN } from "@/lib/collections";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     select min(name) as name, count(*)::int as n, (array_agg(id order by created_at))[1] as "firstId"
     from customers where name is not null and phone <> '0000000000'
     group by lower(name) having count(*) > 1 order by 2 desc limit 20`;
+  const [owed] = await sql<{ n: number; amount: number }[]>`
+    select count(*)::int as n, coalesce(sum(total_paise), 0)::bigint as amount from orders where (${sql.unsafe(GUEST_OPEN)}) or (${sql.unsafe(HOTEL_OPEN)})`;
   const d = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "—");
 
   return (
@@ -38,6 +41,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <h1 className="font-display text-[32px] uppercase">Customers</h1>
           <p className="text-sm text-muted">{tot.n} customers · {tot.repeat} ordered more than once</p>
         </div>
+        <Link href="/admin/customers/pending" className={`flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold ${Number(owed.amount) > 0 ? "bg-clay text-ink" : "bg-surface"}`}>
+          Pending collections · {formatINR(Number(owed.amount))}
+        </Link>
         <form className="flex gap-2">
           <input name="q" defaultValue={q} placeholder="Phone or name" className="h-10 w-56 rounded-xl border border-line bg-surface px-3 text-sm" />
           <select name="sort" defaultValue={sort ?? "recent"} className="h-10 rounded-xl border border-line bg-surface px-2 text-sm">
