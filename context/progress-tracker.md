@@ -13,6 +13,8 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- 1 Jan 2027 — Stay directory outreach (0045): tick stays (or select all with a mobile number, filter by zone / not messaged this week), write one message with {name}, then a queue opens each chat in WhatsApp Web (wa.me on phones) with it typed in; staff press Send, "Sent — next" logs it in stay_outreach and the stay shows "Messaged <date> · <campaign>". Per-row WhatsApp button, "No msgs" flag for hotels that ask us to stop, Download list (CSV). No bulk auto-send: it would get the number banned.
+
 - 17 Nov (one spend form): vendor bills and expenses merged into **Add spend**
   (`/admin/expenses/new`, also the rider's Bills screen). Category first
   (Kitchen, Disposables, Staff + name, Marketing, IT, Maintenance, Gas…,

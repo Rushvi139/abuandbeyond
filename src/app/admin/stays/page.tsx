@@ -11,7 +11,9 @@ export default async function AdminStaysPage() {
   const [stays, zones, imports] = await Promise.all([
     sql<StayRow[]>`
       select s.id, s.name, s.zone, s.km_from_kitchen::float as km, s.lat, s.lng, s.phone, s.address, s.note,
-        (s.property_id is not null) as partner, (s.source = 'guest') as "fromGuest"
+        (s.property_id is not null) as partner, (s.source = 'guest') as "fromGuest", s.no_marketing as "noMarketing",
+        (select max(o.created_at) from stay_outreach o where o.stay_id = s.id) as "lastContacted",
+        (select o.campaign from stay_outreach o where o.stay_id = s.id order by o.created_at desc limit 1) as "lastCampaign"
       from stays s where s.active order by s.km_from_kitchen nulls last, s.name`,
     sql<{ zone: string | null; n: number; pinned: number }[]>`
       select zone, count(*)::int as n, count(lat)::int as pinned from stays where active group by zone order by count(*) desc`,
@@ -82,7 +84,7 @@ export default async function AdminStaysPage() {
               <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
                 {stays.length} stays — this is what the rider sees
               </h2>
-              <StayFinder stays={stays} canDelete={staff.role === "owner"} />
+              <StayFinder stays={stays} canDelete={staff.role === "owner"} campaigns />
             </>
           )}
         </div>
